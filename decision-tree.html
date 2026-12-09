@@ -1,0 +1,3320 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Деревья решений и VOI — нефтяной инжиниринг</title>
+<style>
+  :root {
+    --panel-bg: #f5f6f8; --border: #d0d4da; --accent: #1a3a5c; --green: #006f00;
+    --unc-bg: #fffde7; --unc-border: #e0a800; --unc-head: #7a5800;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; font-family: -apple-system, "Segoe UI", sans-serif; font-size: 13px; color: #222;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  header { flex: none; padding: 8px 20px; background: #1a3a5c; color: #fff; }
+  header h1 { margin: 0; font-size: 17px; }
+  header p { margin: 2px 0 0; font-size: 12px; opacity: .8; }
+
+  /* --- три панели с разделителями --- */
+  #layout { flex: 1; min-height: 0; display: flex; }
+  .pane { overflow-y: auto; overflow-x: hidden; padding: 12px; }
+  .pane[hidden] { display: none; }
+  #left { width: 380px; min-width: 290px; background: var(--panel-bg); }
+  #right { width: 410px; min-width: 290px; background: #fbfbfd; }
+  #center { flex: 1; min-width: 200px; display: flex; flex-direction: column; min-height: 0; background: #fff; }
+  .vsplit {
+    flex: none; width: 9px; cursor: col-resize; z-index: 5; touch-action: none;
+    background: linear-gradient(to right, transparent 3px, var(--border) 3px, var(--border) 6px, transparent 6px);
+  }
+  .vsplit:hover, .vsplit.active {
+    background: linear-gradient(to right, transparent 2px, var(--accent) 2px, var(--accent) 7px, transparent 7px);
+  }
+  body.resizing { cursor: col-resize; user-select: none; }
+  body.resizing iframe, body.resizing input { pointer-events: none; }
+
+  /* --- центральная панель --- */
+  #toolbar {
+    flex: none; display: flex; align-items: center; gap: 4px; padding: 8px 12px;
+    border-bottom: 1px solid var(--border); background: #fff; flex-wrap: wrap;
+  }
+  #results { margin-left: auto; font-size: 13px; white-space: nowrap; padding-left: 12px; }
+  #results b { color: var(--green); font-size: 17px; margin: 0 14px 0 4px; }
+  #status { flex: none; padding: 4px 12px; font-size: 12px; color: #555; border-bottom: 1px solid #e8eaee; background: #fafbfc; }
+  #status .warn { color: #b06000; }
+  #canvas { flex: 1; overflow: auto; background: #fdfdfd; }
+  #placeholder { color: #888; padding: 40px; text-align: center; }
+
+  /* --- общие элементы --- */
+  button {
+    padding: 6px 11px; border: 1px solid var(--border); border-radius: 6px; background: #fff;
+    cursor: pointer; font-size: 13px; font-family: inherit; color: #222;
+  }
+  button:hover { background: #eef1f5; }
+  select {
+    padding: 5px 6px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px;
+    font-family: inherit; background: #fff; color: #222; max-width: 100%;
+  }
+  h2 {
+    font-size: 12px; margin: 0 0 8px; color: var(--accent); text-transform: uppercase;
+    letter-spacing: .5px; font-weight: 700;
+  }
+  .section { margin-bottom: 14px; }
+
+  /* --- форма --- */
+  .fsection { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-top: 10px; background: #fff; }
+  .fsection.unc { background: var(--unc-bg); border-color: var(--unc-border); }
+  .fsection h3 {
+    margin: 0 0 8px; font-size: 12px; font-weight: 700; color: var(--accent);
+    text-transform: uppercase; letter-spacing: .5px;
+  }
+  .fsection.unc h3 { color: var(--unc-head); }
+  .fsection .empty { color: #888; font-size: 12px; }
+  .unc-box {
+    border: 1px solid #ecd98a; border-left: 3px solid var(--unc-border); border-radius: 6px;
+    padding: 8px 8px 4px; margin-bottom: 8px; background: rgba(255, 255, 255, .65);
+  }
+  .unc-box:last-child { margin-bottom: 0; }
+  .unc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .unc-head b { font-size: 13px; }
+  .steps { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #555; white-space: nowrap; }
+  .steps button { padding: 0 0; width: 20px; height: 20px; line-height: 18px; font-size: 14px; border-radius: 4px; }
+  .steps b { min-width: 16px; text-align: center; color: #222; }
+  .subhead {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 6px;
+    font-size: 11px; font-weight: 700; color: #666; text-transform: uppercase; letter-spacing: .4px;
+  }
+  .subhead select { font-size: 12px; padding: 3px 4px; text-transform: none; font-weight: 400; letter-spacing: 0; }
+  .prow { margin-bottom: 6px; }
+  .phead { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; }
+  .plabel { flex: 1; min-width: 0; }
+  .plabel .idx { color: #8a6d00; font-weight: 700; margin-right: 4px; }
+  .plabel .unit { color: #888; }
+  .sweep-btn {
+    flex: none; padding: 2px 5px; line-height: 0; border-radius: 4px; border-color: transparent; background: transparent;
+  }
+  .sweep-btn:hover { background: #e3ecdf; border-color: #b9d0b0; }
+  .sweep-btn svg { display: block; }
+  .pctl { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+  .pctl input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); margin: 0; }
+  .fsection.unc .pctl input[type=range] { accent-color: #b07d00; }
+  .pctl input[type=text] {
+    width: 78px; flex: none; padding: 3px 5px; font-size: 12px; font-family: inherit;
+    border: 1px solid var(--border); border-radius: 5px; text-align: right; background: #fff; color: #222;
+  }
+  .pctl input[type=checkbox] { flex: none; margin: 0; accent-color: #1a3a5c; width: 14px; height: 14px; cursor: pointer; }
+  .form-actions { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+
+  /* --- правая панель --- */
+  .method-row { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-bottom: 4px; }
+  .method-row select { flex: 1; min-width: 0; }
+  .hint { font-size: 12px; color: #666; margin: 0 0 10px; line-height: 1.35; }
+  .dist-block {
+    border: 1px solid var(--border); border-radius: 8px; padding: 10px 10px 6px; margin-bottom: 12px; background: #fff;
+  }
+  .dist-block h3 { margin: 0 0 4px; font-size: 14px; color: var(--accent); }
+  .dist-stats { font-size: 12px; color: #444; line-height: 1.45; margin-bottom: 6px; }
+  .dist-stats span { white-space: nowrap; display: inline-block; margin-right: 12px; }
+  .dist-block svg { display: block; width: 100%; margin-top: 4px; }
+  .chart-title { font-size: 11px; font-weight: 700; color: #777; text-transform: uppercase; letter-spacing: .4px; margin-top: 8px; }
+  .event-row { margin: 10px 0 4px; }
+  .event-label { font-size: 12px; margin-bottom: 4px; }
+  .event-bar { display: flex; height: 16px; border-radius: 4px; overflow: hidden; border: 1px solid #c5cad1; }
+  .event-yes { background: #1a3a5c; opacity: .8; }
+  .event-no { background: #dfe3e8; }
+  .event-values { font-size: 11px; color: #555; margin-top: 2px; }
+
+  /* --- всплывающее окно графика VOI --- */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(20, 30, 40, .45); z-index: 100;
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal-overlay[hidden] { display: none; }
+  .modal {
+    background: #fff; border-radius: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, .35);
+    width: min(960px, 100%); max-height: 100%; overflow: auto; padding: 14px 16px 12px;
+  }
+  .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+  .modal-head h3 { margin: 0; font-size: 16px; color: var(--accent); }
+  .modal-head button { font-size: 18px; line-height: 1; padding: 2px 9px; flex: none; }
+  .modal svg { display: block; width: 100%; }
+  .modal .note { font-size: 12px; color: #555; margin-top: 6px; line-height: 1.45; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Деревья решений и ценность информации</h1>
+  <p>Учебное приложение · задачи нефтяного инжиниринга · совместимо с форматом SilverDecisions</p>
+</header>
+
+<div id="layout">
+  <aside id="left" class="pane">
+    <div class="section">
+      <h2>Конструктор задачи</h2>
+      <select id="templateSelect" style="width:100%"><option value="">— выберите шаблон —</option></select>
+      <div id="templateForm"></div>
+    </div>
+  </aside>
+  <div class="vsplit" id="splitLeft" title="Потянуть, чтобы изменить ширину панели; двойной щелчок — скрыть или показать панель"></div>
+
+  <main id="center">
+    <div id="toolbar">
+      <button id="btnOpen" title="Файл JSON SilverDecisions или собственный формат дерева">Открыть JSON…</button>
+      <input type="file" id="fileInput" accept=".json" hidden>
+      <button id="btnZoomOut" title="Уменьшить">−</button>
+      <button id="btnZoomReset" title="Масштаб 100%">100%</button>
+      <button id="btnZoomIn" title="Увеличить">+</button>
+      <button id="btnZoomFit" title="Вписать дерево в панель">Вписать</button>
+      <span id="results"></span>
+    </div>
+    <div id="status"></div>
+    <div id="canvas"><div id="placeholder">Выберите задачу слева или загрузите JSON-файл дерева.</div></div>
+  </main>
+
+  <div class="vsplit" id="splitRight" title="Потянуть, чтобы изменить ширину панели; двойной щелчок — скрыть или показать панель"></div>
+  <aside id="right" class="pane">
+    <div class="section">
+      <h2>Распределения</h2>
+      <div class="method-row">
+        <span>Дискретизация непрерывного:</span>
+        <select id="methodSelect">
+          <option value="condmean">Условные средние (как в Excel)</option>
+          <option value="midpoint">Квантили середин</option>
+        </select>
+      </div>
+      <p class="hint" id="methodHint"></p>
+      <div id="distPanel"><p class="hint">Выберите задачу с неопределённой величиной.</p></div>
+    </div>
+  </aside>
+</div>
+
+<div id="modalOverlay" class="modal-overlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-head">
+      <h3 id="modalTitle"></h3>
+      <button id="modalClose" title="Закрыть (Esc)">×</button>
+    </div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<script>
+/**
+ * Ядро дерева решений: модель, solver (roll-back EMV + VOI), импорт JSON SilverDecisions.
+ * Порт notebooks/dtreevoi.py на JavaScript.
+ * 2025
+ */
+
+// ==================================================================
+// Модель дерева
+// ==================================================================
+
+/**
+ * Создать узел. type: 'decision' | 'chance' | 'terminal'
+ */
+function makeNode(type, name = "") {
+  return {
+    type,
+    name,
+    childEdges: [], // для decision/chance
+  };
+}
+
+function makeEdge(childNode, { name = "", payoff = 0, probability = null, voiInfo = null } = {}) {
+  return {
+    name,
+    payoff,
+    probability, // число для chance; для decision задается solver'ом (1/0)
+    voiInfo, // 'with_info' | 'without_info' для расчёта VOI
+    childNode,
+  };
+}
+
+// ==================================================================
+// Solver — порт solve_tree из dtreevoi.py
+// ==================================================================
+
+/**
+ * Решение дерева: EMV roll-back, оптимальные ветви, VOI.
+ * Запускается дважды (как в dtreevoi.py), чтобы после фиксации оптимальных
+ * ветвей пересчитать финальные вероятности терминалов.
+ */
+function solveTree(root) {
+  solveSubtree(root, 0, 1);
+  solveSubtree(root, 0, 1);
+}
+
+function solveSubtree(node, valueSoFar, probSoFar) {
+  if (node.type === "terminal") {
+    node.emv = 0;
+    node.value = valueSoFar;
+    node.probability = probSoFar;
+    return;
+  }
+
+  node.emv = 0;
+  if (node.type === "decision") node.emvChildNodes = {};
+  let num = 0;
+
+  for (const edge of node.childEdges) {
+    if (node.type === "decision") edge.id = num++;
+
+    const childValue = valueSoFar + edge.payoff;
+    const childProb =
+      node.type === "chance" ? probSoFar * (edge.probability ?? 0) : probSoFar;
+    solveSubtree(edge.childNode, childValue, childProb);
+
+    if (node.type === "decision") {
+      node.emvChildNodes[edge.id] = edge.childNode.emv + edge.payoff;
+    } else {
+      node.emv += (edge.childNode.emv + edge.payoff) * (edge.probability ?? 0);
+    }
+  }
+
+  if (node.type === "decision") {
+    node.emv = Math.max(...Object.values(node.emvChildNodes));
+    for (const edge of node.childEdges) {
+      edge.optimal = node.emvChildNodes[edge.id] === node.emv;
+      edge.probability = edge.optimal ? 1 : 0;
+    }
+
+    // VOI по меткам voiInfo на ветвях ('with_info' | 'without_info')
+    let emvWI = null;
+    let emvWOI = null;
+    for (const edge of node.childEdges) {
+      if (edge.voiInfo === "with_info")
+        emvWI = node.emvChildNodes[edge.id] - edge.payoff;
+      if (edge.voiInfo === "without_info")
+        emvWOI = node.emvChildNodes[edge.id] - edge.payoff;
+    }
+    node.voi = emvWI !== null && emvWOI !== null ? emvWI - emvWOI : null;
+  }
+}
+
+// ==================================================================
+// Layout — порт _num_terminal_nodes / _num_other_nodes из dtreevoi.py
+// ==================================================================
+
+/**
+ * Раскладка дерева: терминальные узлы получают последовательные ряды,
+ * остальные — среднее рядов детей. Заполняет node.row (ряд) и node.level (глубина).
+ * Возвращает количество терминальных узлов (всего рядов).
+ */
+function layoutTree(root) {
+  let rowCount = 0;
+  (function assignTerminalRows(node) {
+    for (const edge of node.childEdges) {
+      const child = edge.childNode;
+      if (child.type === "terminal") child.row = rowCount++;
+      else assignTerminalRows(child);
+    }
+  })(root);
+
+  (function assignOtherRows(node, level = 0) {
+    node.level = level;
+    if (node.childEdges.length === 0) {
+      if (node.type === "terminal") return node.row;
+      return null;
+    }
+    const childRows = node.childEdges.map((e) =>
+      assignOtherRows(e.childNode, level + 1)
+    );
+    node.row = childRows.reduce((a, b) => a + b, 0) / childRows.length;
+    return node.row;
+  })(root);
+
+  return rowCount;
+}
+
+function treeDepth(root) {
+  let max = 0;
+  (function walk(node, level) {
+    max = Math.max(max, level);
+    node.childEdges.forEach((e) => walk(e.childNode, level + 1));
+  })(root, 0);
+  return max;
+}
+
+// ==================================================================
+// Импорт JSON SilverDecisions (подмножество формата 1.2.x)
+// ==================================================================
+
+/**
+ * Преобразует дерево из файла SilverDecisions в нашу модель.
+ * Пропускает блок 'computed'. probability задана строкой ("0.7", "7/10", "#").
+ * payoff может быть массивом [основной, доп.] — берем первый компонент.
+ */
+function importSilverDecisions(sdJson) {
+  const scope = sdJson.data.expressionScope || {};
+
+  function convertPayoff(p) {
+    if (p === null || p === undefined) return 0;
+    if (Array.isArray(p)) return convertPayoff(p[0]);
+    if (typeof p === "number") return p;
+    const s = String(p).trim();
+    if (s === "#" || s === "") return 0;
+    if (s.includes("/")) {
+      const [a, b] = s.split("/").map(Number);
+      return a / b;
+    }
+    const n = Number(s);
+    if (!Number.isNaN(n)) return n;
+    // символьное выражение — переменная из expressionScope
+    if (s in scope) return scope[s];
+    console.warn(`Не удалось вычислить payoff "${s}"`);
+    return 0;
+  }
+
+  function convertProbability(p) {
+    if (p === null || p === undefined) return null;
+    if (typeof p === "number") return p;
+    const s = String(p).trim();
+    if (s === "#" || s === "") return null;
+    if (s.includes("/")) {
+      const [a, b] = s.split("/").map(Number);
+      return a / b;
+    }
+    const n = Number(s);
+    return Number.isNaN(n) ? null : n;
+  }
+
+  function convertNode(sdNode) {
+    const node = makeNode(sdNode.type, sdNode.name || "");
+    if (sdNode.childEdges) {
+      for (const sdEdge of sdNode.childEdges) {
+        node.childEdges.push(
+          makeEdge(convertNode(sdEdge.childNode), {
+            name: sdEdge.name || "",
+            payoff: convertPayoff(sdEdge.payoff),
+            probability: convertProbability(sdEdge.probability),
+          })
+        );
+      }
+      // "#" (null) в chance-узле — остаток до 1
+      if (node.type === "chance") {
+        const known = node.childEdges.reduce(
+          (a, e) => a + (e.probability ?? 0),
+          0
+        );
+        for (const e of node.childEdges) {
+          if (e.probability === null) e.probability = 1 - known;
+        }
+      }
+    }
+    return node;
+  }
+
+  const sdTree = sdJson.data.trees[0];
+  return convertNode(sdTree);
+}
+
+// ==================================================================
+// Нормализация вероятностей chance-узлов
+// ==================================================================
+
+/**
+ * Схлопывание вырожденных chance-узлов с единственным выходом:
+ * ветвь родителя соединяется сразу с потомком, payoff и вероятность суммируются.
+ * Мутирует дерево. Возвращает корень.
+ */
+function collapseSingleChance(node) {
+  for (const edge of node.childEdges) {
+    let child = edge.childNode;
+    while (
+      child.type === "chance" &&
+      child.childEdges.length === 1
+    ) {
+      const only = child.childEdges[0];
+      edge.payoff += only.payoff;
+      if (edge.probability != null && only.probability != null)
+        edge.probability *= only.probability;
+      else edge.probability = edge.probability ?? only.probability;
+      if (!edge.name) edge.name = only.name;
+      edge.childNode = only.childNode;
+      child = edge.childNode;
+    }
+    collapseSingleChance(child);
+  }
+  return node;
+}
+
+/**
+ * Проверка и опциональная нормализация: сумма вероятностей детей chance-узла = 1.
+ * Возвращает список предупреждений.
+ */
+function checkProbabilities(root) {
+  const warnings = [];
+  (function walk(node) {
+    if (node.type === "chance" && node.childEdges.length > 0) {
+      const sum = node.childEdges.reduce((a, e) => a + (e.probability ?? 0), 0);
+      if (Math.abs(sum - 1) > 1e-9) {
+        warnings.push(
+          `Узел «${node.name || "без имени"}»: сумма вероятностей = ${sum.toFixed(4)} (нормализована)`
+        );
+        for (const e of node.childEdges) e.probability = (e.probability ?? 0) / sum;
+      }
+    }
+    node.childEdges.forEach((e) => walk(e.childNode));
+  })(root);
+  return warnings;
+}
+
+// export для node-тестов
+if (typeof module !== "undefined") {
+  module.exports = {
+    makeNode,
+    makeEdge,
+    solveTree,
+    layoutTree,
+    treeDepth,
+    importSilverDecisions,
+    collapseSingleChance,
+    checkProbabilities,
+  };
+}
+
+</script>
+<script>
+/**
+ * Отрисовка дерева решений в SVG.
+ * Геометрия и стили по образцу matplotlib-версии из dtreevoi.py
+ * и цветовой схемы SilverDecisions.
+ */
+
+const NODE_R = 14; // радиус/полуразмер узла
+const COL_W = 220; // расстояние между уровнями
+const ROW_H = 70; // расстояние между рядами терминалов
+const MARGIN = { left: 110, right: 170, top: 60, bottom: 40 };
+
+function fmt(x, digits = 2) {
+  if (x === null || x === undefined || Number.isNaN(x)) return "—";
+  return Number(x.toFixed(digits)).toString();
+}
+
+/**
+ * Рисует дерево в контейнер containerEl.
+ * root — решённое дерево (после solveTree и layoutTree).
+ */
+function renderTree(root, containerEl) {
+  const rows = Math.max(1, countTerminals(root));
+  const levels = treeDepth(root);
+  const width = MARGIN.left + levels * COL_W + MARGIN.right;
+  const height = MARGIN.top + (rows - 1) * ROW_H + MARGIN.bottom;
+
+  containerEl.innerHTML = "";
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", width);
+  svg.setAttribute("height", height);
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  containerEl.appendChild(svg);
+  const defs = `
+    <style>
+      .edge { stroke: #424242; stroke-width: 1.2; fill: none; }
+      .edge.optimal { stroke: #006f00; stroke-width: 2.4; }
+      .edge-label { font-size: 11px; fill: #333; }
+      .payoff { font-size: 11px; fill: #b60000; }
+      .prob { font-size: 11px; fill: #0000d7; }
+      .node-label { font-size: 12px; fill: #111; font-weight: bold; }
+      .emv { font-size: 11px; fill: #006f00; font-weight: bold; }
+      .terminal-value { font-size: 11px; fill: #333; }
+      .voi-badge { font-size: 11px; fill: #006f00; font-weight: bold; }
+    </style>`;
+  svg.innerHTML = defs;
+
+  const gEdges = mk("g"), gNodes = mk("g");
+
+  (function drawNode(node) {
+    const x = MARGIN.left + node.level * COL_W;
+    const y = MARGIN.top + node.row * ROW_H;
+    node._x = x;
+    node._y = y;
+
+    for (const edge of node.childEdges) {
+      const child = edge.childNode;
+      const cx = MARGIN.left + child.level * COL_W;
+      const cy = MARGIN.top + child.row * ROW_H;
+      child._x = cx;
+      child._y = cy;
+
+      // точка входа линии в фигуру ребёнка
+      const entry = entryPoint(child.type, cx, cy);
+      // путь: горизонталь от родителя, наклон, горизонталь к точке входа
+      const midX = (x + NODE_R + entry.x) / 2 + 10;
+      const d = `M ${x + NODE_R} ${y} L ${midX} ${y} L ${midX} ${entry.y} L ${entry.x} ${entry.y}`;
+      const path = mk("path");
+      path.setAttribute("d", d);
+      path.setAttribute("class", "edge" + (edge.optimal ? " optimal" : ""));
+      gEdges.appendChild(path);
+
+      // подписи ветви прилегают к горизонтальному сегменту входа в узел:
+      // имя над линией, payoff/вероятность под ней. У каждой ветви свой ряд
+      // входа, поэтому подписи соседних ветвей не пересекаются.
+      const label = [];
+      if (edge.payoff) label.push(`v=${fmt(edge.payoff)}`);
+      if (node.type === "chance") label.push(`p=${fmt(edge.probability, 3)}`);
+      if (edge.name) {
+        const tn = mk("text");
+        tn.setAttribute("x", midX + 4);
+        tn.setAttribute("y", entry.y - 5);
+        tn.setAttribute("class", "edge-label");
+        tn.textContent = edge.name;
+        gEdges.appendChild(tn);
+      }
+      if (label.length) {
+        const t = mk("text");
+        t.setAttribute("x", midX + 4);
+        t.setAttribute("y", entry.y + 12);
+        t.setAttribute("class", "edge-label");
+        t.textContent = label.join("  ");
+        gEdges.appendChild(t);
+      }
+      drawNode(child);
+    }
+
+    // узел
+    const g = mk("g");
+    let shape;
+    if (node.type === "decision") {
+      shape = mk("rect");
+      shape.setAttribute("x", x - NODE_R);
+      shape.setAttribute("y", y - NODE_R);
+      shape.setAttribute("width", 2 * NODE_R);
+      shape.setAttribute("height", 2 * NODE_R);
+      shape.setAttribute("fill", "#ff7777");
+      shape.setAttribute("stroke", "#660000");
+    } else if (node.type === "chance") {
+      shape = mk("circle");
+      shape.setAttribute("cx", x);
+      shape.setAttribute("cy", y);
+      shape.setAttribute("r", NODE_R);
+      shape.setAttribute("fill", "#ffff44");
+      shape.setAttribute("stroke", "#666600");
+    } else {
+      // терминал: треугольник повёрнут вершиной к родителю (как в SilverDecisions)
+      shape = mk("polygon");
+      shape.setAttribute(
+        "points",
+        `${x - NODE_R},${y} ${x + NODE_R},${y - NODE_R} ${x + NODE_R},${y + NODE_R}`
+      );
+      shape.setAttribute("fill", "#44ff44");
+      shape.setAttribute("stroke", "black");
+    }
+    g.appendChild(shape);
+
+    // имя узла
+    if (node.name) {
+      const t = mk("text");
+      t.setAttribute("x", x);
+      t.setAttribute("y", y - NODE_R - 20);
+      t.setAttribute("text-anchor", "middle");
+      t.setAttribute("class", "node-label");
+      t.textContent = node.name;
+      g.appendChild(t);
+    }
+    // EMV (VOI показывается отдельным бейджем справа от узла решения)
+    if (node.type !== "terminal") {
+      const t = mk("text");
+      t.setAttribute("x", x);
+      t.setAttribute("y", y + NODE_R + 14);
+      t.setAttribute("text-anchor", "middle");
+      t.setAttribute("class", "emv");
+      t.textContent = `EMV=${fmt(node.emv)}`;
+      g.appendChild(t);
+    } else {
+      const t1 = mk("text");
+      t1.setAttribute("x", x + NODE_R + 6);
+      t1.setAttribute("y", y - 2);
+      t1.setAttribute("class", "terminal-value");
+      t1.textContent = `v=${fmt(node.value)}`;
+      g.appendChild(t1);
+      const t2 = mk("text");
+      t2.setAttribute("x", x + NODE_R + 6);
+      t2.setAttribute("y", y + 12);
+      t2.setAttribute("class", "prob");
+      t2.textContent = `p=${fmt(node.probability, 4)}`;
+      g.appendChild(t2);
+    }
+    // VOI-бейдж на узлах решения с рассчитанной ценностью информации
+    if (node.type === "decision" && node.voi !== null && node.voi !== undefined) {
+      const bw = 84;
+      const bh = 18;
+      const bx = x + NODE_R + 10;
+      const by = y - bh / 2; // по центру фигуры, справа от неё
+      const rect = mk("rect");
+      rect.setAttribute("x", bx);
+      rect.setAttribute("y", by);
+      rect.setAttribute("width", bw);
+      rect.setAttribute("height", bh);
+      rect.setAttribute("rx", 4);
+      rect.setAttribute("fill", "#e8f5e9");
+      rect.setAttribute("stroke", "#006f00");
+      g.appendChild(rect);
+      const t = mk("text");
+      t.setAttribute("x", bx + bw / 2);
+      t.setAttribute("y", by + bh - 5);
+      t.setAttribute("text-anchor", "middle");
+      t.setAttribute("class", "voi-badge");
+      t.textContent = `VOI=${fmt(node.voi)}`;
+      g.appendChild(t);
+    }
+    // тултип
+    const tip = mk("title");
+    tip.textContent = tooltip(node);
+    g.appendChild(tip);
+
+    gNodes.appendChild(g);
+  })(root);
+
+  svg.appendChild(gEdges);
+  svg.appendChild(gNodes);
+}
+
+function mk(tag) {
+  return document.createElementNS("http://www.w3.org/2000/svg", tag);
+}
+
+/**
+ * Точка, в которую линия связи входит в фигуру.
+ * У всех фигур — левая точка на уровне центра (у терминала — вершина
+ * повёрнутого к родителю треугольника).
+ */
+function entryPoint(type, x, y) {
+  return { x: x - NODE_R, y };
+}
+
+function countTerminals(root) {
+  let n = 0;
+  (function walk(node) {
+    if (node.type === "terminal") n++;
+    node.childEdges.forEach((e) => walk(e.childNode));
+  })(root);
+  return n;
+}
+
+function tooltip(node) {
+  if (node.type === "terminal")
+    return `Исход\nВыигрыш: ${fmt(node.value)}\nВероятность: ${fmt(node.probability, 4)}`;
+  let s = `${node.type === "decision" ? "Решение" : "Случай"}: ${node.name || "—"}\nEMV = ${fmt(node.emv)}`;
+  if (node.voi != null) s += `\nVOI = ${fmt(node.voi)}`;
+  return s;
+}
+
+</script>
+<script>
+/**
+ * Распределения для вероятностных узлов дерева.
+ *
+ * Неопределённая величина описывается парой равноправных представлений:
+ *   дискретное  — точки [{value, prob}] (то, что стоит в дереве решений);
+ *   непрерывное — семейство + параметры (аппроксимирующая кривая).
+ * Редактируемое представление — источник, второе пересчитывается:
+ *   непрерывное -> дискретное  discFromCont(): квантили середин интервалов
+ *                               или условные средние по интервалам (способ
+ *                               листа «Аппроксимация» Excel-модуля
+ *                               «Расчёт дискретного логнормального распределения»);
+ *   дискретное -> непрерывное  fitCont(): подбор параметров МНК по представительным
+ *                               точкам (способ листа «Подбор логнормального
+ *                               распределения» того же модуля).
+ */
+
+// ==================================================================
+// Базовые функции (нормальное, логнормальное)
+// ==================================================================
+
+/** Функция стандартного нормального распределения (CDF). */
+function normCdf(x) {
+  // approximation (Abramowitz-Stegun 26.2.17), точность ~1.5e-7
+  const t = 1 / (1 + 0.2316419 * Math.abs(x));
+  const d = 0.3989423 * Math.exp((-x * x) / 2);
+  let p =
+    d * t * (0.3193815 + t * (-0.3565638 + t * (1.7814779 + t * (-1.821256 + t * 1.330274))));
+  if (x > 0) p = 1 - p;
+  return p;
+}
+
+/** Обратная функция стандартного нормального распределения (квантиль). */
+function normInv(p) {
+  // rational approximation (Peter Acklam), точность ~1.15e-9
+  const a = [-39.6968302866538, 220.946098424521, -275.928510446969, 138.357751867269, -30.6647980661472, 2.50662827745924];
+  const b = [-54.4760987982241, 161.585836858041, -155.698979859887, 66.8013118877197, -13.2806815528857];
+  const c = [-0.00778489400243029, -0.322396458041136, -2.40075827716184, -2.54973253934373, 4.37466414146497, 2.93816398269878];
+  const d = [0.00778469570904146, 0.32246712907004, 2.445134137143, 3.75440866190742];
+  const pl = 0.02425;
+  let q, r;
+  if (p < pl) {
+    q = Math.sqrt(-2 * Math.log(p));
+    return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+      ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+  if (p > 1 - pl) {
+    q = Math.sqrt(-2 * Math.log(1 - p));
+    return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+      ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+  q = p - 0.5;
+  r = q * q;
+  return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q /
+    (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
+
+/** Плотность стандартного нормального распределения. */
+function normPdf0(z) {
+  return Math.exp((-z * z) / 2) / Math.sqrt(2 * Math.PI);
+}
+
+/** Плотность нормального распределения. */
+function normPdf(x, mean, std) {
+  return normPdf0((x - mean) / std) / std;
+}
+
+/** Квантиль нормального распределения. */
+function normQuantile(p, mean, std) {
+  return mean + std * normInv(p);
+}
+
+/**
+ * Плотность логнормального распределения со сдвигом (нижней границей):
+ * X = shift + LN(mu, sigma). shift по умолчанию 0.
+ */
+function lognormPdf(x, mu, sigma, shift = 0) {
+  x -= shift;
+  if (x <= 0) return 0;
+  const z = (Math.log(x) - mu) / sigma;
+  return normPdf0(z) / (x * sigma);
+}
+
+/** Квантиль логнормального распределения со сдвигом. */
+function lognormQuantile(p, mu, sigma, shift = 0) {
+  return shift + Math.exp(mu + sigma * normInv(p));
+}
+
+/** Мат.ожидание и СКО логнормального со сдвигом: mu, sigma — параметры логарифма. */
+function lognormMoments(mu, sigma, shift = 0) {
+  const mean = Math.exp(mu + (sigma * sigma) / 2);
+  const std = mean * Math.sqrt(Math.exp(sigma * sigma) - 1);
+  return { mean: shift + mean, std };
+}
+
+/** Вероятность прижимается к (0, 1), чтобы квантили не уходили в бесконечность. */
+function clampP(p) {
+  return Math.min(1 - 1e-12, Math.max(1e-12, p));
+}
+
+// ==================================================================
+// Треугольное распределение
+// ==================================================================
+
+function triQuantile(p, min, mode, max) {
+  if (!(max > min)) return min;
+  mode = Math.min(max, Math.max(min, mode));
+  if (p * (max - min) < mode - min)
+    return min + Math.sqrt(Math.max(0, p) * (max - min) * (mode - min));
+  return max - Math.sqrt(Math.max(0, 1 - p) * (max - min) * (max - mode));
+}
+
+// вырожденные случаи min==mode и mode==max (пик в границе) обрабатываются
+// правой/левой ветвью — там формулы остаются корректными при делении на ноль
+
+function triPdf(x, min, mode, max) {
+  if (x < min || x > max || !(max > min)) return 0;
+  const h = 2 / (max - min);
+  if (mode > min && x <= mode) return (h * (x - min)) / (mode - min);
+  if (mode < max) return (h * (max - x)) / (max - mode);
+  return h;
+}
+
+function triCdf(x, min, mode, max) {
+  if (x <= min || !(max > min)) return 0;
+  if (x >= max) return 1;
+  if (mode > min && x <= mode) return ((x - min) * (x - min)) / ((max - min) * (mode - min));
+  return 1 - ((max - x) * (max - x)) / ((max - min) * (max - mode));
+}
+
+function triMoments(min, mode, max) {
+  const mean = (min + mode + max) / 3;
+  const variance =
+    (min * min + mode * mode + max * max - min * mode - min * max - mode * max) / 18;
+  return { mean, std: Math.sqrt(Math.max(0, variance)) };
+}
+
+// ==================================================================
+// Условные средние: E[X | pa < F(X) < pb]
+// ==================================================================
+
+/**
+ * Среднее квантильной функции на интервале вероятностей [pa, pb].
+ * Интеграл берётся в z-области (p = Φ(z)): подынтегральная функция
+ * Q(Φ(z))·φ(z) гладкая и быстро убывает, Симпсон сходится быстро.
+ * qz(z) — квантиль в точке p = Φ(z).
+ */
+function meanOfQuantile(qz, pa, pb) {
+  const za = normInv(clampP(pa));
+  const zb = normInv(clampP(pb));
+  const m = 128;
+  const h = (zb - za) / m;
+  const f = (z) => qz(z) * normPdf0(z);
+  let s = f(za) + f(zb);
+  for (let i = 1; i < m; i++) s += f(za + i * h) * (i % 2 ? 4 : 2);
+  return ((s * h) / 3) / (pb - pa);
+}
+
+function normalCondMean(mean, std, pa, pb) {
+  const za = normInv(clampP(pa));
+  const zb = normInv(clampP(pb));
+  return mean + (std * (normPdf0(za) - normPdf0(zb))) / (pb - pa);
+}
+
+/** Условное среднее логнормального со сдвигом: сдвиг не меняет условное среднее прироста. */
+function lognormCondMean(mu, sigma, pa, pb, shift = 0) {
+  const za = normInv(clampP(pa));
+  const zb = normInv(clampP(pb));
+  const m = Math.exp(mu + (sigma * sigma) / 2);
+  return shift + (m * (normCdf(zb - sigma) - normCdf(za - sigma))) / (pb - pa);
+}
+
+function triCondMean(min, mode, max, pa, pb) {
+  return meanOfQuantile((z) => triQuantile(normCdf(z), min, mode, max), pa, pb);
+}
+
+// ==================================================================
+// Непрерывные семейства
+// ==================================================================
+
+const CONT_TYPES = [
+  { id: "lognormal", label: "Логнормальное (со сдвигом)" },
+  { id: "normal", label: "Нормальное" },
+  { id: "triangular", label: "Треугольное" },
+  { id: "percentiles", label: "Логнормальное по p10/p50/p90 (со сдвигом)" },
+];
+
+/** Параметры семейств: ключ, подпись в форме, spread — параметр разброса. */
+const CONT_PARAMS = {
+  lognormal: [
+    { key: "shift", label: "Нижняя граница (сдвиг)", spread: false },
+    { key: "mu", label: "μ — среднее ln(x − сдвиг)", spread: false },
+    { key: "sigma", label: "σ — СКО ln(x − сдвиг)", spread: true },
+  ],
+  normal: [
+    { key: "mean", label: "Среднее", spread: false },
+    { key: "std", label: "СКО", spread: true },
+  ],
+  triangular: [
+    { key: "min", label: "Минимум", spread: false },
+    { key: "mode", label: "Мода", spread: false },
+    { key: "max", label: "Максимум", spread: false },
+  ],
+  percentiles: [
+    { key: "shift", label: "Нижняя граница (сдвиг)", spread: false },
+    { key: "p10", label: "p10", spread: false },
+    { key: "p50", label: "p50", spread: false },
+    { key: "p90", label: "p90", spread: false },
+  ],
+};
+
+/**
+ * Создать непрерывное распределение. type: 'lognormal' | 'normal' | 'triangular'
+ * | 'percentiles'. Методы: quantile(p), pdf(x), cdf(x), moments() -> {mean, std},
+ * condMean(pa, pb), range() -> {lo, hi} (диапазон для графиков и слайдеров).
+ * Тип 'percentiles' — логнормальное, подобранное МНК по p10/p50/p90.
+ */
+function makeCont(type, params = {}) {
+  const c = { type, params: { ...params } };
+  const P = c.params;
+  let lo, hi;
+
+  if (type === "lognormal" || type === "percentiles") {
+    let shift = Number(P.shift) || 0;
+    let mu = Number(P.mu);
+    let sigma = Number(P.sigma);
+    if (type === "percentiles") {
+      const ln = fitLognormal(
+        [0.1, 0.5, 0.9].map((p, i) => ({
+          p,
+          value: Number(P[["p10", "p50", "p90"][i]]) - shift,
+          w: 1,
+        }))
+      );
+      mu = ln.mu;
+      sigma = ln.sigma;
+    }
+    if (!Number.isFinite(mu)) mu = 0;
+    if (!Number.isFinite(sigma)) sigma = 1;
+    if (!Number.isFinite(shift)) shift = 0;
+    sigma = Math.max(1e-4, sigma);
+    c.qz = (z) => shift + Math.exp(mu + sigma * z);
+    c.quantile = (p) => shift + Math.exp(mu + sigma * normInv(clampP(p)));
+    c.pdf = (x) => lognormPdf(x, mu, sigma, shift);
+    c.cdf = (x) => (x <= shift ? 0 : normCdf((Math.log(x - shift) - mu) / sigma));
+    c.moments = () => lognormMoments(mu, sigma, shift);
+    c.condMean = (pa, pb) => lognormCondMean(mu, sigma, pa, pb, shift);
+    lo = shift;
+    hi = shift + Math.exp(mu + sigma * normInv(0.9995));
+  } else if (type === "normal") {
+    const mean = Number.isFinite(Number(P.mean)) ? Number(P.mean) : 0;
+    const std = Math.max(1e-9, Number(P.std) || 1);
+    c.qz = (z) => mean + std * z;
+    c.quantile = (p) => mean + std * normInv(clampP(p));
+    c.pdf = (x) => normPdf(x, mean, std);
+    c.cdf = (x) => normCdf((x - mean) / std);
+    c.moments = () => ({ mean, std });
+    c.condMean = (pa, pb) => normalCondMean(mean, std, pa, pb);
+  } else {
+    const min = Number(P.min);
+    const mode = Number(P.mode);
+    const max = Math.max(min + 1e-12, Number(P.max));
+    c.qz = (z) => triQuantile(normCdf(z), min, mode, max);
+    c.quantile = (p) => triQuantile(clampP(p), min, mode, max);
+    c.pdf = (x) => triPdf(x, min, mode, max);
+    c.cdf = (x) => triCdf(x, min, mode, max);
+    c.moments = () => triMoments(min, mode, max);
+    c.condMean = (pa, pb) => triCondMean(min, mode, max, pa, pb);
+    lo = min;
+    hi = max;
+  }
+
+  if (lo === undefined) {
+    lo = c.quantile(0.0005);
+    hi = c.quantile(0.9995);
+  }
+  c.range = () => ({ lo, hi });
+  return c;
+}
+
+/** Проверка параметров семейства (запрещает вырожденные и бессмысленные значения). */
+function validContParams(type, params) {
+  const v = Object.values(params).map(Number);
+  if (v.some((x) => !Number.isFinite(x))) return false;
+  switch (type) {
+    case "lognormal":
+      return params.sigma >= 1e-4;
+    case "normal":
+      return params.std >= 1e-6;
+    case "triangular":
+      return params.max > params.min && params.mode >= params.min && params.mode <= params.max;
+    case "percentiles":
+      return (
+        params.p10 > (Number(params.shift) || 0) &&
+        params.p10 < params.p50 &&
+        params.p50 < params.p90
+      );
+  }
+  return false;
+}
+
+// ==================================================================
+// Дискретизация: непрерывное -> дискретное
+// ==================================================================
+
+/**
+ * Дискретное представление непрерывного распределения с заданными вероятностями
+ * точек. method: 'condmean' — значение = среднее величины внутри интервала
+ * вероятностей (мат.ожидание сохраняется при любом числе ступеней);
+ * 'midpoint' — квантиль в середине интервала.
+ */
+function discFromCont(cont, points, method = "condmean") {
+  return intervals(points).map((iv, i) => {
+    const value =
+      method === "condmean" && iv.pb - iv.pa > 1e-9
+        ? cont.condMean(iv.pa, iv.pb)
+        : cont.quantile((iv.pa + iv.pb) / 2);
+    return { value, prob: points[i].prob };
+  });
+}
+
+// ==================================================================
+// Подбор: дискретное -> непрерывное (МНК по представительным точкам)
+// ==================================================================
+
+/**
+ * Интервалы вероятностей точек дискретного распределения: точки ранжируются
+ * по значению (возможно по убыванию — как скин-факторы 14, 7, 0 в задаче 2),
+ * i-я по возрастанию точка получает интервал [pa, pb] накопленной вероятности.
+ * Возвращает массив, выровненный с исходным порядком точек:
+ * [{pa, pb, pm, value, w}].
+ */
+function intervals(points) {
+  const n = points.length;
+  const total = points.reduce((a, p) => a + p.prob, 0);
+  const idx = points.map((_, i) => i).sort((a, b) => points[a].value - points[b].value);
+  const out = new Array(n);
+  let cum = 0;
+  for (const i of idx) {
+    const w = total > 0 ? points[i].prob / total : 1 / n;
+    out[i] = { pa: cum, pb: cum + w, pm: cum + w / 2, value: points[i].value, w };
+    cum += w;
+  }
+  return out;
+}
+
+/** Взвешенная МНК-прямая y = a + b·z. */
+function wlsLine(zs, ys, ws) {
+  let W = 0, mz = 0, my = 0;
+  for (let i = 0; i < zs.length; i++) {
+    W += ws[i];
+    mz += ws[i] * zs[i];
+    my += ws[i] * ys[i];
+  }
+  mz /= W;
+  my /= W;
+  let Szz = 0, Szy = 0;
+  for (let i = 0; i < zs.length; i++) {
+    Szz += ws[i] * (zs[i] - mz) * (zs[i] - mz);
+    Szy += ws[i] * (zs[i] - mz) * (ys[i] - my);
+  }
+  const b = Szz > 0 ? Szy / Szz : 0;
+  return { a: my - b * mz, b };
+}
+
+/** Решение СЛАУ A·x = b (малые плотные матрицы, метод Гаусса с выбором ведущего). */
+function solveLin(A, b) {
+  const n = b.length;
+  const M = A.map((row, i) => [...row, b[i]]);
+  for (let k = 0; k < n; k++) {
+    let piv = k;
+    for (let i = k + 1; i < n; i++) if (Math.abs(M[i][k]) > Math.abs(M[piv][k])) piv = i;
+    [M[k], M[piv]] = [M[piv], M[k]];
+    if (Math.abs(M[k][k]) < 1e-300) throw new Error("вырожденная система");
+    for (let i = k + 1; i < n; i++) {
+      const f = M[i][k] / M[k][k];
+      for (let j = k; j <= n; j++) M[i][j] -= f * M[k][j];
+    }
+  }
+  const x = new Array(n);
+  for (let i = n - 1; i >= 0; i--) {
+    let s = M[i][n];
+    for (let j = i + 1; j < n; j++) s -= M[i][j] * x[j];
+    x[i] = s / M[i][i];
+  }
+  return x;
+}
+
+/**
+ * Метод Гаусса–Ньютона (численный якобиан, дробление шага) для минимизации
+ * суммы квадратов resid(x) внутри коробки [lo, hi].
+ */
+function gaussNewton(resid, x0, lo, hi, maxIter = 40) {
+  let x = x0.map((v, j) => Math.min(hi[j], Math.max(lo[j], v)));
+  let r = resid(x);
+  let s = r.reduce((a, v) => a + v * v, 0);
+  for (let it = 0; it < maxIter; it++) {
+    const n = x.length;
+    const m = r.length;
+    const J = Array.from({ length: m }, () => new Array(n));
+    for (let j = 0; j < n; j++) {
+      const x2 = x.slice();
+      x2[j] = Math.min(hi[j], x[j] + Math.max(1e-7, 1e-7 * Math.abs(x[j])));
+      const r2 = resid(x2);
+      const dh = x2[j] - x[j];
+      if (!(dh > 0)) return x;
+      for (let i = 0; i < m; i++) J[i][j] = (r2[i] - r[i]) / dh;
+    }
+    const A = Array.from({ length: n }, () => new Array(n).fill(0));
+    const B = new Array(n).fill(0);
+    for (let i = 0; i < m; i++)
+      for (let j = 0; j < n; j++) {
+        B[j] += J[i][j] * r[i];
+        for (let k = 0; k < n; k++) A[j][k] += J[i][j] * J[i][k];
+      }
+    let d;
+    try {
+      d = solveLin(A, B.map((v) => -v));
+    } catch (e) {
+      break;
+    }
+    if (d.some((v) => !Number.isFinite(v))) break;
+    // дробление шага, пока сумма квадратов не уменьшится
+    let lam = 1;
+    let prev = s;
+    let ok = false;
+    for (let k = 0; k < 20; k++) {
+      const xn = x.map((v, j) => Math.min(hi[j], Math.max(lo[j], v + lam * d[j])));
+      const rn = resid(xn);
+      const sn = rn.reduce((a, v) => a + v * v, 0);
+      if (sn < s) {
+        x = xn;
+        r = rn;
+        prev = s;
+        s = sn;
+        ok = true;
+        break;
+      }
+      lam *= 0.5;
+    }
+    if (!ok || prev - s < 1e-14 * Math.max(1, prev)) break;
+  }
+  return x;
+}
+
+/**
+ * Логнормальное, подобранное МНК по квантилям: targets [{p, value, w}]
+ * (значения value могут быть неположительными — тогда они прижимаются к малому
+ * положительному числу только для начального приближения).
+ */
+function fitLognormal(targets) {
+  const zs = targets.map((t) => normInv(clampP(t.p)));
+  const ws = targets.map((t) => t.w);
+  const vs = targets.map((t) => t.value);
+  const vmax = Math.max(1e-300, ...vs.map((v) => Math.abs(v)));
+  const g = wlsLine(zs, vs.map((v) => Math.log(Math.max(v, vmax * 1e-9))), ws);
+  const x = gaussNewton(
+    ([mu, sg]) => targets.map((t, i) => Math.sqrt(t.w) * (Math.exp(mu + sg * zs[i]) - vs[i])),
+    [g.a, Math.max(0.02, Math.abs(g.b))],
+    [-60, 1e-4],
+    [60, 25]
+  );
+  return { mu: x[0], sigma: x[1] };
+}
+
+/**
+ * Подбор параметров семейства type к дискретным точкам (метод см. discFromCont).
+ * prev — прежние параметры: для логнормальных семейств сохраняется сдвиг
+ * (нижняя граница), подбираются только mu и sigma по величинам (x − сдвиг).
+ */
+function fitCont(type, points, method = "condmean", prev = null) {
+  const t = intervals(points);
+  const zs = t.map((x) => normInv(clampP(x.pm)));
+  const ws = t.map((x) => x.w);
+  const vs = t.map((x) => x.value);
+  const scale = Math.max(1e-12, ...vs.map((v) => Math.abs(v)));
+  const g = wlsLine(zs, vs, ws);
+
+  // сдвиг логнормальных семейств: держим его строго ниже всех точек
+  let shift = Number(prev && prev.shift) || 0;
+  if (shift >= Math.min(...vs))
+    shift = Math.min(...vs) - Math.max(scale * 1e-3, Math.abs(scale) * 1e-6) - scale * 1e-6;
+
+  switch (type) {
+    case "normal": {
+      // при квантильном способе МНК-решение — та же прямая регрессии
+      if (method !== "condmean") return { mean: g.a, std: Math.max(scale * 1e-9, g.b) };
+      const x = gaussNewton(
+        (p) => t.map((x2, i) => Math.sqrt(ws[i]) * (normalCondMean(p[0], p[1], x2.pa, x2.pb) - vs[i])),
+        [g.a, Math.max(scale * 1e-6, g.b)],
+        [-1e12, scale * 1e-9],
+        [1e12, 1e12]
+      );
+      return { mean: x[0], std: x[1] };
+    }
+    case "lognormal": {
+      const vsS = vs.map((v) => v - shift);
+      const ln = fitLognormalCond(t, method, zs, ws, vsS);
+      return { shift, ...ln };
+    }
+    case "triangular":
+      return fitTriangular(t, method, ws, vs, scale);
+    case "percentiles": {
+      const vsS = vs.map((v) => v - shift);
+      const ln = fitLognormalCond(t, method, zs, ws, vsS);
+      return {
+        shift,
+        p10: shift + Math.exp(ln.mu + ln.sigma * normInv(0.1)),
+        p50: shift + Math.exp(ln.mu),
+        p90: shift + Math.exp(ln.mu + ln.sigma * normInv(0.9)),
+      };
+    }
+  }
+  return {};
+}
+
+/** Логнормальное к точкам: по квантилям середин или по условным средним. */
+function fitLognormalCond(t, method, zs, ws, vs) {
+  if (method !== "condmean") {
+    return fitLognormal(t.map((x) => ({ p: x.pm, value: x.value, w: x.w })));
+  }
+  // старт — решение по квантилям середин
+  const q = fitLognormal(t.map((x) => ({ p: x.pm, value: x.value, w: x.w })));
+  const x = gaussNewton(
+    ([mu, sg]) =>
+      t.map((x2, i) => Math.sqrt(ws[i]) * (lognormCondMean(mu, sg, x2.pa, x2.pb) - vs[i])),
+    [q.mu, q.sigma],
+    [-60, 1e-4],
+    [60, 25]
+  );
+  return { mu: x[0], sigma: x[1] };
+}
+
+/**
+ * Треугольное к точкам: параметр f = F(мода) — доля вероятности ниже моды;
+ * при фиксированном f квантиль линеен по (min, размах), поэтому внутренняя
+ * МНК-задача имеет замкнутое решение, а f ищется перебором + золотое сечение.
+ */
+function fitTriangular(t, method, ws, vs, scale) {
+  // Q(p) = min + A·g(p, f)
+  const shape = (p, f) => (p < f ? Math.sqrt(p * f) : 1 - Math.sqrt((1 - p) * (1 - f)));
+  // при недостатке точек (n = 2) решение неоднозначно: из точных решений
+  // берём то, у которого мода попадает в самую вероятную точку
+  let iMax = 0;
+  for (let i = 1; i < t.length; i++) if (t[i].w > t[iMax].w) iMax = i;
+  const fT = Math.min(0.98, Math.max(0.02, t[iMax].pm));
+  const lsq = (f) => {
+    const gs = t.map((x) => shape(x.pm, f));
+    const { a, b } = wlsLine(gs, vs, ws);
+    let R = Infinity;
+    if (b > 0) {
+      R = 1e-6 * scale * scale * (f - fT) * (f - fT);
+      for (let i = 0; i < t.length; i++)
+        R += ws[i] * (a + b * gs[i] - vs[i]) * (a + b * gs[i] - vs[i]);
+    }
+    return { R, min: a, A: b };
+  };
+  let best = { f: 0.5, R: Infinity };
+  // f = 0 и f = 1 допустимы: пик в границе (min==mode или mode==max)
+  for (let f = 0; f <= 1.0001; f += 0.02) {
+    const r = lsq(f);
+    if (r.R < best.R) best = { f, R: r.R };
+  }
+  // уточнение минимума золотым сечением вокруг лучшей точки сетки
+  let fl = Math.max(0, best.f - 0.02);
+  let fr = Math.min(1, best.f + 0.02);
+  const gr = (Math.sqrt(5) - 1) / 2;
+  let x1 = fr - gr * (fr - fl);
+  let x2 = fl + gr * (fr - fl);
+  let f1 = lsq(x1).R;
+  let f2 = lsq(x2).R;
+  for (let it = 0; it < 40; it++) {
+    if (f1 < f2) {
+      fr = x2;
+      x2 = x1;
+      f2 = f1;
+      x1 = fr - gr * (fr - fl);
+      f1 = lsq(x1).R;
+    } else {
+      fl = x1;
+      x1 = x2;
+      f1 = f2;
+      x2 = fl + gr * (fr - fl);
+      f2 = lsq(x2).R;
+    }
+  }
+  const r = lsq((fl + fr) / 2);
+  const min0 = r.min;
+  const A0 = Math.max(scale * 1e-6, r.A);
+  const f0 = Math.min(1, Math.max(0, (fl + fr) / 2));
+  if (method !== "condmean" || t.length < 3) {
+    return { min: min0, mode: min0 + f0 * A0, max: min0 + A0 };
+  }
+
+  // по условным средним: Гаусс–Ньютон от квантильного решения
+  const x = gaussNewton(
+    ([mn, A, f]) =>
+      t.map((tp, i) =>
+        Math.sqrt(ws[i]) * (triCondMean(mn, mn + f * A, mn + A, tp.pa, tp.pb) - vs[i])
+      ),
+    [min0, A0, f0],
+    [-1e12, scale * 1e-6, 0],
+    [1e12, 1e12, 1]
+  );
+  return { min: x[0], mode: x[0] + x[2] * x[1], max: x[0] + x[1] };
+}
+
+// export для node-тестов
+if (typeof module !== "undefined") {
+  module.exports = {
+    normCdf,
+    normInv,
+    normPdf,
+    normQuantile,
+    lognormPdf,
+    lognormQuantile,
+    lognormMoments,
+    triQuantile,
+    triPdf,
+    triCdf,
+    triMoments,
+    normalCondMean,
+    lognormCondMean,
+    triCondMean,
+    CONT_TYPES,
+    CONT_PARAMS,
+    makeCont,
+    validContParams,
+    discFromCont,
+    intervals,
+    fitCont,
+    fitLognormal,
+    gaussNewton,
+    wlsLine,
+  };
+}
+
+</script>
+<script>
+/**
+ * Шаблоны задач: параметры формы -> автогенерация дерева решений.
+ *
+ * Схема шаблона:
+ *   uncertainties — неопределённые числовые величины. Задаются дискретно
+ *                   (значение/вероятность — именно эти точки стоят в дереве)
+ *                   и непрерывным распределением; правка любого представления
+ *                   пересчитывает второе (см. distributions.js);
+ *   params        — прочие исходные данные. section: "unc" — вероятности
+ *                   двоичных событий, показываются в блоке неопределённости;
+ *   build(p, u)   — строит дерево: p — скалярные параметры, u[key] — точки
+ *                   дискретного представления величины. Выигрыши считаются
+ *                   в коде из исходных данных.
+ */
+
+/** Число для подписи ветви: 4 значащие цифры без хвостовых нулей. */
+function num(v) {
+  return Number(v.toPrecision(4)).toString();
+}
+
+// --- Задача 1.1: покупка месторождения (запасы по p10/p50/p90) ---
+// Дискретизация из решения в SilverDecisions: p10/p50/p90 с весами 30/40/30.
+// Запасы (млн т) * стоимость тонны в запасах (тыс руб/т) = млрд руб.
+function buildTask11(p, u) {
+  const root = makeNode("decision", "Покупать");
+  const buy = makeEdge(makeNode("chance", "Геология"), {
+    name: "Да",
+    payoff: -p.price,
+  });
+  for (const pt of u.res) {
+    buy.childNode.childEdges.push(
+      makeEdge(makeNode("terminal"), {
+        name: pt.label || num(pt.value),
+        payoff: pt.value * p.unitPrice,
+        probability: pt.prob,
+      })
+    );
+  }
+  root.childEdges.push(buy);
+  root.childEdges.push(makeEdge(makeNode("terminal"), { name: "Нет", payoff: 0 }));
+  return root;
+}
+
+// --- Задача 1.2: продажа месторождения, дискретное исследование ---
+// Двоичные события (успех исследования, подтверждение прироста) — только
+// вероятности. Выигрыш при подтверждении = прирост запасов * цена тонны:
+// млн т * тыс руб/т = 1000 * млн руб.
+function buildTask12(p) {
+  const root = makeNode("decision", "Делать исследование");
+  const yes = makeEdge(makeNode("chance", "Успешность"), {
+    name: "Да",
+    payoff: -p.costStudy,
+    voiInfo: "with_info",
+  });
+  const gain = p.reserves * 1000 * (p.pctGain / 100) * p.unitPrice;
+  const success = makeEdge(makeNode("chance", "Прирост запасов"), {
+    name: "Успех",
+    probability: p.pSuccess,
+  });
+  success.childNode.childEdges.push(
+    makeEdge(makeNode("terminal"), {
+      name: "Подтвердили",
+      payoff: gain,
+      probability: p.pConfirm,
+    }),
+    makeEdge(makeNode("terminal"), {
+      name: "Не подтвердили",
+      payoff: 0,
+      probability: 1 - p.pConfirm,
+    })
+  );
+  yes.childNode.childEdges.push(
+    success,
+    makeEdge(makeNode("terminal"), {
+      name: "Провал",
+      payoff: 0,
+      probability: 1 - p.pSuccess,
+    })
+  );
+  root.childEdges.push(
+    yes,
+    makeEdge(makeNode("terminal"), { name: "Нет", payoff: 0, voiInfo: "without_info" })
+  );
+  return root;
+}
+
+// --- Задача 2: КВД/ОПЗ и скин-фактор ---
+// Скин-фактор S — неопределённая величина (априорная оценка из условия:
+// 14 / 7 / 0 с вероятностями 50 / 20 / 30%). ОПЗ снижает скин вдвое.
+// При стационарной фильтрации дебит ~ 1/(B + S), поэтому относительный
+// прирост дебита после ОПЗ: (B+S)/(B+S/2) - 1 = S/(2B+S).
+function buildTaskKvd(p, u) {
+  const root = makeNode("decision", "Проводить ГДИС");
+  const opzValue = (s) =>
+    ((p.rate * p.price * p.days * s) / (1000 * (2 * p.bFactor + s))) - p.costStim;
+  const stateName = (pt) => pt.label || `S=${num(pt.value)}`;
+
+  // вслепую (без КВД): решение об ОПЗ принимается до того, как S станет известен
+  const blind = makeNode("decision", "Проводить ОПЗ");
+  const prior = makeNode("chance", "Скин");
+  for (const pt of u.skin) {
+    prior.childEdges.push(
+      makeEdge(makeNode("terminal"), {
+        name: stateName(pt),
+        payoff: opzValue(pt.value),
+        probability: pt.prob,
+      })
+    );
+  }
+  blind.childEdges.push(
+    makeEdge(prior, { name: "Да" }),
+    makeEdge(makeNode("terminal"), { name: "Нет", payoff: 0 })
+  );
+  root.childEdges.push(makeEdge(blind, { name: "Нет", voiInfo: "without_info" }));
+
+  // с КВД: S становится известен точно, затем решение об ОПЗ для каждого S
+  const known = makeNode("chance", "Скин по КВД");
+  for (const pt of u.skin) {
+    const d = makeNode("decision", "Проводить ОПЗ");
+    d.childEdges.push(
+      makeEdge(makeNode("terminal"), { name: "Да", payoff: opzValue(pt.value) }),
+      makeEdge(makeNode("terminal"), { name: "Нет", payoff: 0 })
+    );
+    known.childEdges.push(
+      makeEdge(d, { name: stateName(pt), probability: pt.prob })
+    );
+  }
+  root.childEdges.push(
+    makeEdge(known, { name: "Да", payoff: -p.costSurvey, voiInfo: "with_info" })
+  );
+  return root;
+}
+
+// --- Задача 3: строительство скважины + совершенная информация ---
+// Неопределённая величина — доход V за период оценки (в условии три состояния:
+// плохие / хорошие / отличные условия).
+function buildTaskWell(p, u) {
+  const root = makeNode("decision", "Проводить исследования");
+  const stateName = (pt) => pt.label || `V=${num(pt.value)}`;
+
+  // без информации
+  const build = makeNode("decision", "Строить скважину");
+  const geology = makeNode("chance", "Геология");
+  for (const pt of u.income) {
+    geology.childEdges.push(
+      makeEdge(makeNode("terminal"), {
+        name: stateName(pt),
+        payoff: pt.value,
+        probability: pt.prob,
+      })
+    );
+  }
+  build.childEdges.push(
+    makeEdge(geology, { name: "Да", payoff: -p.costWell }),
+    makeEdge(makeNode("terminal"), { name: "Нет", payoff: 0 })
+  );
+  root.childEdges.push(
+    makeEdge(build, { name: "Нет", voiInfo: "without_info" })
+  );
+
+  // с идеальной информацией: отчёт точно указывает состояние,
+  // для каждого состояния — своё решение строить/нет
+  const report = makeNode("chance", "Отчёт геологии");
+  for (const pt of u.income) {
+    const d = makeNode("decision", "Строить?");
+    d.childEdges.push(
+      makeEdge(makeNode("terminal"), { name: "Да", payoff: pt.value - p.costWell }),
+      makeEdge(makeNode("terminal"), { name: "Нет", payoff: 0 })
+    );
+    report.childEdges.push(
+      makeEdge(d, { name: stateName(pt), probability: pt.prob })
+    );
+  }
+  root.childEdges.push(
+    makeEdge(report, { name: "Да", payoff: -p.costInfo, voiInfo: "with_info" })
+  );
+  return root;
+}
+
+const TEMPLATES = [
+  {
+    id: "t11",
+    title: "1.1 Покупка месторождения (запасы по p10/p50/p90)",
+    payoffUnit: "млрд руб",
+    uncertainties: [
+      {
+        key: "res",
+        label: "Извлекаемые запасы",
+        unit: "млн т",
+        points: [
+          [1.0, 0.3],
+          [1.1, 0.4],
+          [1.2, 0.3],
+        ],
+        contType: "lognormal",
+      },
+    ],
+    params: [
+      { key: "unitPrice", label: "Стоимость 1 т нефти в запасах", unit: "тыс руб/т", def: 1, min: 0.1, max: 5, step: 0.05 },
+      { key: "price", label: "Цена месторождения", unit: "млрд руб", def: 1.1, min: 0, max: 3, step: 0.05 },
+    ],
+    build: (p, u) => buildTask11(p, u),
+  },
+  {
+    id: "t12",
+    title: "1.2 Продажа: проводить ли исследование",
+    payoffUnit: "млн руб",
+    uncertainties: [],
+    params: [
+      { key: "costStudy", label: "Стоимость исследования", unit: "млн руб", def: 5, min: 0, max: 50, step: 0.5 },
+      { key: "reserves", label: "Текущие извлекаемые запасы", unit: "млн т", def: 1.0, min: 0.1, max: 5, step: 0.1 },
+      { key: "unitPrice", label: "Стоимость 1 т нефти в запасах", unit: "тыс руб/т", def: 1, min: 0.1, max: 5, step: 0.05 },
+      { key: "pctGain", label: "Прирост запасов при подтверждении", unit: "%", def: 15, min: 0, max: 100, step: 1 },
+      { key: "pSuccess", label: "Вероятность успеха исследования", def: 0.7, min: 0, max: 1, step: 0.01, isProb: true, section: "unc" },
+      { key: "pConfirm", label: "Вероятность подтверждения прироста", def: 0.6, min: 0, max: 1, step: 0.01, isProb: true, section: "unc" },
+    ],
+    build: (p) => buildTask12(p),
+  },
+  {
+    id: "tkvd",
+    title: "2. КВД/ОПЗ и скин-фактор",
+    payoffUnit: "млн руб",
+    uncertainties: [
+      {
+        key: "skin",
+        label: "Скин-фактор S",
+        unit: "",
+        points: [
+          [14, 0.5],
+          [7, 0.2],
+          [0, 0.3],
+        ],
+        contType: "lognormal",
+        // скин-фактор физически не бывает ниже −ln(re/rw) ≈ −7
+        contParams: { shift: -7 },
+      },
+    ],
+    params: [
+      { key: "rate", label: "Дебит скважины", unit: "т/сут", def: 40, min: 0, max: 200, step: 1 },
+      { key: "price", label: "Цена нефти", unit: "тыс руб/т", def: 10, min: 0, max: 50, step: 0.5 },
+      { key: "days", label: "Длительность эффекта ОПЗ", unit: "сут", def: 365, min: 30, max: 1095, step: 5 },
+      { key: "bFactor", label: "Параметр B = ln(re/rw)", unit: "", def: 7, min: 4, max: 12, step: 0.1 },
+      { key: "costStim", label: "Стоимость ОПЗ", unit: "млн руб", def: 1, min: 0, max: 20, step: 0.5 },
+      { key: "costSurvey", label: "Стоимость ГДИС (КВД)", unit: "млн руб", def: 1, min: 0, max: 20, step: 0.5 },
+    ],
+    build: (p, u) => buildTaskKvd(p, u),
+  },
+  {
+    id: "twell",
+    title: "3. Строительство скважины (EVPI)",
+    payoffUnit: "млн руб",
+    uncertainties: [
+      {
+        key: "income",
+        label: "Доход V за период оценки",
+        unit: "млн руб",
+        points: [
+          [80, 0.15],
+          [100, 0.6],
+          [120, 0.25],
+        ],
+        labels: ["Плохие условия", "Хорошие условия", "Отличные условия"],
+        contType: "normal",
+      },
+    ],
+    params: [
+      { key: "costWell", label: "Стоимость скважины", unit: "млн руб", def: 100, min: 0, max: 300, step: 5 },
+      { key: "costInfo", label: "Стоимость уточнения геологии", unit: "млн руб", def: 10, min: 0, max: 50, step: 0.5 },
+    ],
+    build: (p, u) => buildTaskWell(p, u),
+  },
+];
+
+// export для node-тестов
+if (typeof module !== "undefined") {
+  module.exports = {
+    buildTask11,
+    buildTask12,
+    buildTaskKvd,
+    buildTaskWell,
+    TEMPLATES,
+  };
+}
+
+</script>
+<script>
+/**
+ * Панель «Распределения» (правая панель): для каждой неопределённой величины —
+ * плотность и функция распределения. На графиках совмещены непрерывная кривая,
+ * дискретное представление, перцентили p10/p50/p90 и диапазон μ ± σ.
+ */
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const PCTS = [0.1, 0.5, 0.9];
+const C_CONT = "#b60000"; // непрерывная кривая
+const C_DISC = "#1a3a5c"; // дискретное представление
+const C_MEAN = "#006f00"; // среднее и СКО
+const C_PCT = "#e65100"; // перцентили
+const C_AXIS = "#9aa0a6";
+
+let svgSeq = 0;
+
+function svgEl(tag, attrs = {}, text) {
+  const e = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+function dEl(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+/** 3 значащие цифры без хвостовых нулей. */
+function s3(x) {
+  if (!Number.isFinite(x)) return "—";
+  return Number(x.toPrecision(3)).toString();
+}
+
+/** «Красивые» деления оси. */
+function niceTicks(lo, hi, n = 6) {
+  const span = hi - lo;
+  if (!(span > 0)) return [lo];
+  const raw = span / n;
+  const e = Math.pow(10, Math.floor(Math.log10(raw)));
+  const m = raw / e;
+  const step = (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * e;
+  const out = [];
+  for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9 * step; v += step)
+    out.push(Math.abs(v) < step * 1e-9 ? 0 : v);
+  return out;
+}
+
+/** Столбики дискретного распределения: ширина = интервал между соседними значениями. */
+function barsFor(pts) {
+  const s = [...pts].sort((a, b) => a.value - b.value);
+  const minW = Math.max(s[s.length - 1].value - s[0].value, 1e-9) * 1e-3;
+  return s.map((pt, i) => {
+    let x0 = i > 0 ? (s[i - 1].value + pt.value) / 2 : pt.value - (s[1].value - pt.value) / 2;
+    let x1 =
+      i < s.length - 1 ? (pt.value + s[i + 1].value) / 2 : pt.value + (pt.value - s[i - 1].value) / 2;
+    if (x1 - x0 < minW) {
+      x0 = pt.value - minW / 2;
+      x1 = pt.value + minW / 2;
+    }
+    return { prob: pt.prob, x0, x1, width: x1 - x0 };
+  });
+}
+
+/**
+ * Рисует панель распределений для состояния задачи
+ * (state: {tpl, unc, method, scalars}); при state === null — пустое сообщение.
+ */
+function renderDistPanel(state, container) {
+  container.innerHTML = "";
+  if (!state) {
+    container.appendChild(dEl("p", "hint", "Выберите задачу слева."));
+    return;
+  }
+  const tpl = state.tpl;
+  for (const u of tpl.uncertainties ?? []) {
+    const block = dEl("div", "dist-block");
+    container.appendChild(block);
+    drawDistBlock(u, state.unc[u.key], block);
+  }
+  // двоичные события — только вероятности
+  const events = tpl.params.filter((p) => p.isProb);
+  if (events.length) {
+    const block = dEl("div", "dist-block");
+    container.appendChild(block);
+    drawEventBlock(state, events, block);
+  }
+  if (!container.childElementCount)
+    container.appendChild(dEl("p", "hint", "В задаче нет вероятностных узлов."));
+}
+
+/** Блок неопределённой величины: сводка чисел, плотность, функция распределения. */
+function drawDistBlock(u, un, block) {
+  const c = makeCont(un.cont.type, un.cont.params);
+  const m = c.moments();
+  const discE = un.points.reduce((a, p) => a + p.value * p.prob, 0);
+  const discS = Math.sqrt(
+    Math.max(0, un.points.reduce((a, p) => a + p.prob * (p.value - discE) * (p.value - discE), 0))
+  );
+  const typeName = CONT_TYPES.find((t) => t.id === un.cont.type).label.toLowerCase();
+
+  block.appendChild(dEl("h3", "", u.label + (u.unit ? `, ${u.unit}` : "")));
+  const stats = dEl("div", "dist-stats");
+  stats.innerHTML =
+    `<span>Непрерывное (${typeName}): <b>E = ${s3(m.mean)}</b>, <b>σ = ${s3(m.std)}</b></span>` +
+    `<span>p10 = ${s3(c.quantile(0.1))}</span><span>p50 = ${s3(c.quantile(0.5))}</span>` +
+    `<span>p90 = ${s3(c.quantile(0.9))}</span><br>` +
+    `<span>Дискретное (${un.points.length} ступен.): <b>E = ${s3(discE)}</b>, <b>σ = ${s3(discS)}</b></span>`;
+  block.appendChild(stats);
+
+  block.appendChild(dEl("div", "chart-title", "Плотность распределения"));
+  const unit = u.unit || "";
+  block.appendChild(drawDensity(c, un, block.clientWidth - 22, unit));
+  block.appendChild(dEl("div", "chart-title", "Функция распределения"));
+  block.appendChild(drawCdf(c, un, block.clientWidth - 22, unit));
+}
+
+/**
+ * Легенда внутри SVG с переносом на следующую строку, если не помещается.
+ * Строки укладываются снизу вверх от yBottom. Возвращает число строк.
+ */
+function drawLegend(svg, items, yBottom, x0, W) {
+  const width = (it) => (it.swatch === "line" ? 20 : it.swatch === "rect" ? 16 : 12) + it.label.length * 5.4;
+  const lines = [[]];
+  let x = x0;
+  for (const it of items) {
+    if (x > x0 && x + width(it) > W - 8) {
+      lines.push([]);
+      x = x0;
+    }
+    lines[lines.length - 1].push(it);
+    x += width(it) + 14;
+  }
+  lines.forEach((line, li) => {
+    const y = yBottom - (lines.length - 1 - li) * 14;
+    let lx = x0;
+    for (const it of line) {
+      if (it.swatch === "line") {
+        svg.appendChild(
+          svgEl("line", { x1: lx, y1: y - 3, x2: lx + 16, y2: y - 3, stroke: it.color, "stroke-width": 2 })
+        );
+        lx += 20;
+      } else if (it.swatch === "rect") {
+        svg.appendChild(
+          svgEl("rect", {
+            x: lx,
+            y: y - 8,
+            width: 12,
+            height: 9,
+            fill: it.color,
+            "fill-opacity": it.opacity ?? 1,
+            stroke: "#555",
+            "stroke-width": 0.5,
+          })
+        );
+        lx += 16;
+      } else {
+        svg.appendChild(svgEl("circle", { cx: lx + 4, cy: y - 3.5, r: 3.2, fill: it.color }));
+        lx += 12;
+      }
+      svg.appendChild(svgEl("text", { x: lx, y, "font-size": 10, fill: "#444" }, it.label));
+      lx += it.label.length * 5.4 + 14;
+    }
+  });
+  return lines.length;
+}
+
+/** Число строк, которое займёт легенда с такими подписями. */
+function legendRows(W, x0, labels) {
+  return drawLegend({ appendChild() {} }, labels.map((label) => ({ swatch: "line", label })), 0, x0, W);
+}
+
+/** Ось x с делениями (общая для графиков). */
+function drawXAxis(svg, X, lo, hi, y, x0, x1, label) {
+  svg.appendChild(svgEl("line", { x1: x0, y1: y, x2: x1, y2: y, stroke: C_AXIS }));
+  for (const tv of niceTicks(lo, hi, 7)) {
+    svg.appendChild(svgEl("line", { x1: X(tv), y1: y, x2: X(tv), y2: y + 4, stroke: C_AXIS }));
+    svg.appendChild(
+      svgEl("text", { x: X(tv), y: y + 14, "text-anchor": "middle", "font-size": 10, fill: "#555" }, s3(tv))
+    );
+  }
+  if (label)
+    svg.appendChild(
+      svgEl("text", { x: x1, y: y + 27, "text-anchor": "end", "font-size": 10, fill: "#888" }, label)
+    );
+}
+
+/**
+ * Плотность: непрерывная кривая, столбики дискретного представления
+ * (высота = вероятность / ширина, т.е. площадь столбика = вероятность),
+ * заливка под кривой в диапазоне μ ± σ, точки перцентилей.
+ */
+function drawDensity(c, un, W, unit) {
+  W = Math.max(260, W);
+  const H = 300;
+  // снизу оставляем место под ось и легенду (она занимает до двух строк)
+  const M = {
+    l: 14,
+    r: 14,
+    t: 44,
+    b: legendRows(W, 14, ["непрерывное", "дискретное (площадь = вероятность)", "μ ± σ", "p10 / p50 / p90"]) > 1
+      ? 58
+      : 44,
+  };
+  const iw = W - M.l - M.r;
+  const ih = H - M.t - M.b;
+  const lo = un.range.lo;
+  const hi = un.range.hi;
+  const X = (x) => M.l + ((x - lo) / (hi - lo)) * iw;
+
+  const N = 240;
+  const xs = [];
+  const ys = [];
+  for (let i = 0; i <= N; i++) {
+    const x = lo + ((hi - lo) * i) / N;
+    xs.push(x);
+    ys.push(c.pdf(x));
+  }
+  const bars = barsFor(un.points);
+  const ymax = Math.max(1e-12, ...ys, ...bars.map((b) => b.prob / b.width)) * 1.12;
+  const Y = (y) => M.t + ih - (y / ymax) * ih;
+
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, height: H });
+  const m = c.moments();
+  const a = Math.max(lo, m.mean - m.std);
+  const b = Math.min(hi, m.mean + m.std);
+  const idBand = "band" + svgSeq++;
+  const idPlot = "plot" + svgSeq++;
+  const clipBand = svgEl("clipPath", { id: idBand });
+  clipBand.appendChild(
+    svgEl("rect", { x: X(a), y: 0, width: Math.max(0, X(b) - X(a)), height: H })
+  );
+  const clipPlot = svgEl("clipPath", { id: idPlot });
+  clipPlot.appendChild(svgEl("rect", { x: M.l, y: M.t - 10, width: iw, height: ih + 10 }));
+  svg.append(clipBand, clipPlot);
+
+  for (const tv of niceTicks(lo, hi, 7))
+    svg.appendChild(
+      svgEl("line", { x1: X(tv), y1: M.t, x2: X(tv), y2: M.t + ih, stroke: "#eceff1" })
+    );
+
+  // площадь под кривой в диапазоне μ ± σ
+  let d = `M ${X(xs[0]).toFixed(1)} ${Y(ys[0]).toFixed(1)}`;
+  for (let i = 1; i <= N; i++) d += ` L ${X(xs[i]).toFixed(1)} ${Y(ys[i]).toFixed(1)}`;
+  svg.appendChild(
+    svgEl("path", {
+      d: d + ` L ${X(xs[N]).toFixed(1)} ${M.t + ih} L ${X(xs[0]).toFixed(1)} ${M.t + ih} Z`,
+      fill: C_MEAN,
+      "fill-opacity": 0.22,
+      "clip-path": `url(#${idBand})`,
+    })
+  );
+
+  // столбики дискретного распределения
+  const gBars = svgEl("g", { "clip-path": `url(#${idPlot})` });
+  for (const bar of bars) {
+    const h = (bar.prob / bar.width / ymax) * ih;
+    gBars.appendChild(
+      svgEl("rect", {
+        x: X(bar.x0),
+        y: M.t + ih - h,
+        width: Math.max(1, X(bar.x1) - X(bar.x0) - 1),
+        height: h,
+        fill: C_DISC,
+        "fill-opacity": 0.38,
+        stroke: C_DISC,
+        "stroke-width": 1,
+      })
+    );
+  }
+  svg.appendChild(gBars);
+
+  // непрерывная кривая
+  svg.appendChild(
+    svgEl("path", { d, fill: "none", stroke: C_CONT, "stroke-width": 2, "stroke-linejoin": "round" })
+  );
+
+  const base = M.t + ih;
+  svg.appendChild(svgEl("text", { x: M.l + 6, y: M.t + 12, "font-size": 10, fill: "#888" }, "f(x)"));
+
+  // среднее и СКО
+  const marks = [
+    { x: m.mean - m.std, label: `μ−σ = ${s3(m.mean - m.std)}`, row: 2 },
+    { x: m.mean, label: `μ = ${s3(m.mean)}`, row: 1 },
+    { x: m.mean + m.std, label: `μ+σ = ${s3(m.mean + m.std)}`, row: 2 },
+  ];
+  for (const mk of marks) {
+    if (mk.x < lo || mk.x > hi) continue;
+    svg.appendChild(
+      svgEl("line", {
+        x1: X(mk.x),
+        y1: M.t + 10,
+        x2: X(mk.x),
+        y2: base,
+        stroke: C_MEAN,
+        "stroke-dasharray": mk.row === 1 ? "none" : "4 3",
+        "stroke-width": 1.2,
+      })
+    );
+    svg.appendChild(
+      svgEl("circle", { cx: X(mk.x), cy: Y(c.pdf(mk.x)), r: 2.6, fill: C_MEAN })
+    );
+    const end = X(mk.x) > W - 90 ? "end" : X(mk.x) < 90 ? "start" : "middle";
+    svg.appendChild(
+      svgEl(
+        "text",
+        { x: X(mk.x), y: mk.row === 1 ? 11 : 23, "text-anchor": end, "font-size": 10, fill: C_MEAN },
+        mk.label
+      )
+    );
+  }
+
+  // перцентили
+  for (const p of PCTS) {
+    const x = c.quantile(p);
+    if (x < lo || x > hi) continue;
+    svg.appendChild(svgEl("circle", { cx: X(x), cy: Y(c.pdf(x)), r: 3.6, fill: C_PCT, stroke: "#fff", "stroke-width": 1 }));
+    svg.appendChild(
+      svgEl(
+        "text",
+        {
+          x: X(x) + (p < 0.5 ? -6 : 6),
+          y: Y(c.pdf(x)) + (p === 0.5 ? -9 : 13),
+          "text-anchor": p < 0.5 ? "end" : p > 0.5 ? "start" : "middle",
+          "font-size": 10,
+          "font-weight": 700,
+          fill: C_PCT,
+        },
+        "p" + Math.round(p * 100)
+      )
+    );
+  }
+
+  drawXAxis(svg, X, lo, hi, base, M.l, M.l + iw, unit);
+  drawLegend(
+    svg,
+    [
+      { swatch: "line", color: C_CONT, label: "непрерывное" },
+      { swatch: "rect", color: C_DISC, opacity: 0.38, label: "дискретное (площадь = вероятность)" },
+      { swatch: "rect", color: C_MEAN, opacity: 0.22, label: "μ ± σ" },
+      { swatch: "circle", color: C_PCT, label: "p10 / p50 / p90" },
+    ],
+    H - 10,
+    M.l,
+    W - M.r
+  );
+  return svg;
+}
+
+/**
+ * Функция распределения: непрерывная кривая, ступенчатая CDF дискретного
+ * представления, диапазон μ ± σ, точки перцентилей.
+ */
+function drawCdf(c, un, W, unit) {
+  W = Math.max(260, W);
+  const H = 260;
+  const M = {
+    l: 38,
+    r: 14,
+    t: 16,
+    b: legendRows(W, 38, ["непрерывное", "дискретное (ступени)", "μ ± σ", "перцентили"]) > 1 ? 58 : 44,
+  };
+  const iw = W - M.l - M.r;
+  const ih = H - M.t - M.b;
+  const lo = un.range.lo;
+  const hi = un.range.hi;
+  const X = (x) => M.l + ((x - lo) / (hi - lo)) * iw;
+  const Y = (p) => M.t + ih * (1 - p);
+
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, height: H });
+  const m = c.moments();
+  const idPlot = "cplot" + svgSeq++;
+  const clip = svgEl("clipPath", { id: idPlot });
+  clip.appendChild(svgEl("rect", { x: M.l, y: M.t, width: iw, height: ih + 0.5 }));
+  svg.appendChild(clip);
+
+  // сетка по вероятности
+  for (const p of [0.1, 0.5, 0.9]) {
+    svg.appendChild(
+      svgEl("line", { x1: M.l, y1: Y(p), x2: M.l + iw, y2: Y(p), stroke: "#e3e6ea", "stroke-dasharray": "3 3" })
+    );
+    svg.appendChild(
+      svgEl("text", { x: M.l - 5, y: Y(p) + 3.5, "text-anchor": "end", "font-size": 10, fill: "#555" }, s3(p))
+    );
+  }
+
+  // диапазон μ ± σ
+  svg.appendChild(
+    svgEl("rect", {
+      x: X(Math.max(lo, m.mean - m.std)),
+      y: M.t,
+      width: Math.max(0, X(Math.min(hi, m.mean + m.std)) - X(Math.max(lo, m.mean - m.std))),
+      height: ih,
+      fill: C_MEAN,
+      "fill-opacity": 0.13,
+    })
+  );
+  if (m.mean >= lo && m.mean <= hi)
+    svg.appendChild(
+      svgEl("line", { x1: X(m.mean), y1: M.t, x2: X(m.mean), y2: M.t + ih, stroke: C_MEAN, "stroke-width": 1.4 })
+    );
+
+  const g = svgEl("g", { "clip-path": `url(#${idPlot})` });
+
+  // ступенчатая CDF дискретного
+  const s = [...un.points].sort((a, b) => a.value - b.value);
+  let cum = 0;
+  let step = `M ${X(lo).toFixed(1)} ${Y(0).toFixed(1)}`;
+  for (const pt of s) {
+    step += ` L ${X(pt.value).toFixed(1)} ${Y(cum).toFixed(1)}`;
+    cum += pt.prob;
+    step += ` L ${X(pt.value).toFixed(1)} ${Y(cum).toFixed(1)}`;
+  }
+  step += ` L ${X(hi).toFixed(1)} ${Y(cum).toFixed(1)}`;
+  g.appendChild(
+    svgEl("path", { d: step, fill: "none", stroke: C_DISC, "stroke-width": 1.6, "stroke-dasharray": "5 3" })
+  );
+
+  // непрерывная CDF
+  let d = "";
+  const N = 200;
+  for (let i = 0; i <= N; i++) {
+    const x = lo + ((hi - lo) * i) / N;
+    d += (i === 0 ? "M" : " L") + ` ${X(x).toFixed(1)} ${Y(c.cdf(x)).toFixed(1)}`;
+  }
+  g.appendChild(svgEl("path", { d, fill: "none", stroke: C_CONT, "stroke-width": 2 }));
+  svg.appendChild(g);
+
+  // перцентили
+  for (const p of PCTS) {
+    const x = c.quantile(p);
+    if (x < lo || x > hi) continue;
+    svg.appendChild(
+      svgEl("line", { x1: X(x), y1: Y(p), x2: X(x), y2: M.t + ih, stroke: C_PCT, "stroke-dasharray": "3 3" })
+    );
+    svg.appendChild(
+      svgEl("line", { x1: M.l, y1: Y(p), x2: X(x), y2: Y(p), stroke: C_PCT, "stroke-dasharray": "3 3" })
+    );
+    svg.appendChild(svgEl("circle", { cx: X(x), cy: Y(p), r: 3.8, fill: C_PCT, stroke: "#fff", "stroke-width": 1 }));
+    const anchor = p === 0.1 ? "start" : p === 0.9 ? "end" : "middle";
+    svg.appendChild(
+      svgEl(
+        "text",
+        {
+          x: X(x) + (p === 0.1 ? 6 : p === 0.9 ? -6 : 0),
+          y: Y(p) - 7,
+          "text-anchor": anchor,
+          "font-size": 10,
+          "font-weight": 700,
+          fill: C_PCT,
+        },
+        `p${Math.round(p * 100)} = ${s3(x)}`
+      )
+    );
+  }
+
+  drawXAxis(svg, X, lo, hi, M.t + ih, M.l, M.l + iw, unit);
+  for (const p of [0, 1])
+    svg.appendChild(
+      svgEl("text", { x: M.l - 5, y: Y(p) + 3.5, "text-anchor": "end", "font-size": 10, fill: "#555" }, p)
+    );
+  svg.appendChild(
+    svgEl("text", { x: M.l + 6, y: M.t + 12, "font-size": 10, fill: "#888" }, "F(x)")
+  );
+  drawLegend(
+    svg,
+    [
+      { swatch: "line", color: C_CONT, label: "непрерывное" },
+      { swatch: "line", color: C_DISC, label: "дискретное (ступени)" },
+      { swatch: "rect", color: C_MEAN, opacity: 0.13, label: "μ ± σ" },
+      { swatch: "circle", color: C_PCT, label: "перцентили" },
+    ],
+    H - 10,
+    M.l,
+    W - M.r
+  );
+  return svg;
+}
+
+/** Двоичные события: вероятности «да / нет» полосами. */
+function drawEventBlock(state, events, block) {
+  block.appendChild(dEl("h3", "", "Вероятности событий"));
+  const stats = dEl("div", "dist-stats");
+  stats.textContent = "Двоичные события задаются только вероятностью — непрерывное распределение к ним не применяется.";
+  block.appendChild(stats);
+  for (const ev of events) {
+    const p = Math.min(1, Math.max(0, state.scalars[ev.key]));
+    const row = dEl("div", "event-row");
+    row.appendChild(dEl("div", "event-label", ev.label));
+    const bar = dEl("div", "event-bar");
+    const yes = dEl("div", "event-yes");
+    yes.style.width = p * 100 + "%";
+    const no = dEl("div", "event-no");
+    no.style.width = (1 - p) * 100 + "%";
+    bar.append(yes, no);
+    row.appendChild(bar);
+    row.appendChild(dEl("div", "event-values", `да: ${s3(p)} · нет: ${s3(1 - p)}`));
+    block.appendChild(row);
+  }
+}
+
+</script>
+<script>
+/**
+ * График VOI от параметра (всплывающее окно): параметр пробегает диапазон
+ * своего слайдера, для каждого значения дерево пересчитывается при прочих
+ * заданных параметрах. Кроме VOI показаны EMV альтернатив в корне — там, где
+ * линии пересекаются, меняется оптимальное решение.
+ */
+
+const SWEEP_COLORS = ["#1a73e8", "#e8710a", "#8e24aa", "#00838f", "#c2185b", "#546e7a"];
+const SWEEP_GREEN = "#006f00";
+
+/**
+ * Пересчёт дерева для каждого x: apply(s, x) правит копию состояния теми же
+ * функциями, что и слайдеры. Возвращает [{x, emv, voi, alts:[{name, value}]}].
+ */
+function sweepValues(live, apply, xs) {
+  const out = [];
+  for (const x of xs) {
+    const s = cloneState(live);
+    apply(s, x);
+    let res;
+    try {
+      res = buildTree(s);
+    } catch (e) {
+      continue;
+    }
+    const root = res.root;
+    if (!Number.isFinite(root.emv)) continue;
+    out.push({
+      x,
+      emv: root.emv,
+      voi: root.voi != null && Number.isFinite(root.voi) ? root.voi : null,
+      alts: root.childEdges.map((e) => ({
+        name: e.name || "(ветвь)",
+        value: e.childNode.emv + e.payoff,
+      })),
+    });
+  }
+  return out;
+}
+
+function mEl(tag, attrs = {}, text) {
+  return svgEl(tag, attrs, text);
+}
+
+/** Открыть окно с графиком. cfg: {label, unit, range:{min,max,step}, current, apply} */
+function openSweepModal(cfg) {
+  const overlay = document.getElementById("modalOverlay");
+  const body = document.getElementById("modalBody");
+  const { min, max, step } = cfg.range;
+  const st = Math.max(step, (max - min) / 240);
+  const xs = [];
+  for (let v = min; v <= max + st * 1e-6; v += st) xs.push(Math.min(v, max));
+  const samples = sweepValues(state, cfg.apply, xs);
+  const hasVoi = samples.some((s) => s.voi !== null);
+
+  document.getElementById("modalTitle").textContent =
+    `${hasVoi ? "VOI" : "EMV"} от «${cfg.label}» — при прочих заданных параметрах`;
+  body.innerHTML = "";
+  if (samples.length < 2) {
+    body.appendChild(document.createTextNode("Не удалось рассчитать график для этого диапазона."));
+  } else {
+    const unit = state.tpl.payoffUnit || "";
+    const cross = findCrossing(samples);
+    const chart = drawSweepChart(samples, cfg, unit, cross);
+    const readout = document.createElement("div");
+    readout.className = "note";
+    body.append(chart, readout);
+    bindSweepHover(chart, samples, cfg, readout, unit);
+    const note = document.createElement("div");
+    note.className = "note";
+    const cur = samples.reduce((b, s) => (Math.abs(s.x - cfg.current) < Math.abs(b.x - cfg.current) ? s : b));
+    note.innerHTML =
+      `Текущее значение: <b>${fmtVal(cfg.current)}</b> → EMV = <b>${fmt(cur.emv)}</b>` +
+      (cur.voi !== null ? `, VOI = <b>${fmt(cur.voi)}</b>` : "") +
+      (unit ? ` ${unit}` : "") +
+      ".<br>" +
+      (cross
+        ? `Решение меняется при <b>${fmtVal(cross.x)}</b>${cfg.unit ? " " + cfg.unit : ""} ` +
+          `(там EMV альтернатив равны: ${fmt(cross.y)}${unit ? " " + unit : ""}).<br>`
+        : "") +
+      (hasVoi
+        ? "VOI — прирост EMV от информации до вычета её стоимости; линии EMV показывают каждую альтернативу корневого решения с учётом всех затрат, их пересечения — точки смены решения."
+        : "В задаче нет ветви с информацией, поэтому показан EMV альтернатив решения.");
+    body.appendChild(note);
+  }
+  overlay.hidden = false;
+  document.getElementById("modalClose").focus();
+}
+
+/**
+ * Точка смены решения: первое пересечение линий EMV двух альтернатив корня
+ * (линейная интерполяция между узлами расчёта). Возвращает {x, y} или null.
+ */
+function findCrossing(samples) {
+  const a = samples.filter((s) => s.alts.length === 2);
+  if (a.length < 2) return null;
+  for (let i = 1; i < a.length; i++) {
+    const d0 = a[i - 1].alts[0].value - a[i - 1].alts[1].value;
+    const d1 = a[i].alts[0].value - a[i].alts[1].value;
+    if (!Number.isFinite(d0) || !Number.isFinite(d1)) continue;
+    if ((d0 === 0 && d1 !== 0) || d0 * d1 < 0) {
+      const t = d0 / (d0 - d1);
+      return {
+        x: a[i - 1].x + t * (a[i].x - a[i - 1].x),
+        y: a[i - 1].alts[0].value + t * (a[i].alts[0].value - a[i - 1].alts[0].value),
+      };
+    }
+  }
+  return null;
+}
+
+/** Диапазон значений серии с запасом 7% (для одинаковых значений — ±1). */
+function padRange(lo, hi) {
+  if (!(hi > lo)) {
+    lo -= 1;
+    hi += 1;
+  }
+  const pad = (hi - lo) * 0.07;
+  return [lo - pad, hi + pad];
+}
+
+/** Диапазон по всем точкам серий. */
+function spanOf(srs) {
+  let lo = Infinity, hi = -Infinity;
+  for (const sr of srs)
+    for (const p of sr.pts)
+      if (Number.isFinite(p.y)) {
+        lo = Math.min(lo, p.y);
+        hi = Math.max(hi, p.y);
+      }
+  return [lo, hi];
+}
+
+/**
+ * График: по одной линии на альтернативу корня + линия VOI + отметка текущего
+ * значения. Если диапазон VOI намного уже диапазона EMV, VOI откладывается
+ * по правой (зелёной) оси — иначе линия VOI сплющивается.
+ */
+function drawSweepChart(samples, cfg, unit, cross) {
+  const W = Math.min(940, Math.max(440, window.innerWidth - 84));
+  const H = 480;
+  const M = { l: 84, r: 22, t: 66, b: 50 };
+  const svg = mEl("svg", { viewBox: `0 0 ${W} ${H}`, height: H });
+
+  // серии: альтернативы корня и VOI
+  const series = [];
+  const nAlt = samples[0].alts.length;
+  for (let i = 0; i < nAlt; i++)
+    series.push({
+      name: "EMV: " + samples[0].alts[i].name,
+      pts: samples.map((s) => ({ x: s.x, y: s.alts[i] && s.alts[i].value })),
+      color: SWEEP_COLORS[i % SWEEP_COLORS.length],
+      voi: false,
+    });
+  if (samples.some((s) => s.voi !== null))
+    series.push({ name: "VOI", pts: samples.map((s) => ({ x: s.x, y: s.voi })), color: SWEEP_GREEN, voi: true });
+
+  const alts = series.filter((s) => !s.voi);
+  const voiSr = series.find((s) => s.voi);
+  const [eLo, eHi] = padRange(...spanOf(alts));
+  let vLo = 0, vHi = 1;
+  let dual = false;
+  if (voiSr) {
+    [vLo, vHi] = padRange(...spanOf([voiSr]));
+    const se = eHi - eLo, sv = vHi - vLo;
+    dual = Math.min(se, sv) < 0.35 * Math.max(se, sv);
+  }
+  if (dual) M.r = 84;
+  const iw = W - M.l - M.r;
+  const ih = H - M.t - M.b;
+  const xmin = samples[0].x, xmax = samples[samples.length - 1].x;
+  const X = (x) => M.l + ((x - xmin) / (xmax - xmin || 1)) * iw;
+  // каждой серии — своя ось y: EMV по левой, VOI (на двухосном графике) по правой
+  const Y = (sr, y) => {
+    const lo = sr.voi && dual ? vLo : eLo;
+    const hi = sr.voi && dual ? vHi : eHi;
+    return M.t + ih - ((y - lo) / (hi - lo)) * ih;
+  };
+  const yOf = (sr) => (y) => Y(sr, y);
+
+  // сетка и оси
+  for (const tv of niceTicks(eLo, eHi, 6)) {
+    const y = Y(alts[0], tv);
+    svg.appendChild(mEl("line", { x1: M.l, y1: y, x2: M.l + iw, y2: y, stroke: "#eceff1" }));
+    svg.appendChild(mEl("text", { x: M.l - 8, y: y + 4, "text-anchor": "end", "font-size": 11, fill: "#555" }, fmt(tv)));
+  }
+  if (dual) {
+    for (const tv of niceTicks(vLo, vHi, 6)) {
+      const y = Y(voiSr, tv);
+      svg.appendChild(mEl("text", { x: M.l + iw + 8, y: y + 4, "font-size": 11, fill: SWEEP_GREEN }, fmt(tv)));
+    }
+    svg.appendChild(
+      mEl("text", { x: W - M.r + 6, y: 14, "font-size": 11, fill: SWEEP_GREEN, "font-weight": 700 }, `VOI, ${unit || "значение"}`)
+    );
+  }
+  for (const tv of niceTicks(xmin, xmax, 9))
+    svg.appendChild(mEl("text", { x: X(tv), y: M.t + ih + 18, "text-anchor": "middle", "font-size": 11, fill: "#555" }, fmtVal(tv)));
+  svg.appendChild(mEl("line", { x1: M.l, y1: M.t, x2: M.l, y2: M.t + ih, stroke: "#9aa0a6" }));
+  if (dual)
+    svg.appendChild(mEl("line", { x1: M.l + iw, y1: M.t, x2: M.l + iw, y2: M.t + ih, stroke: "#9ccc9c" }));
+  svg.appendChild(mEl("line", { x1: M.l, y1: M.t + ih, x2: M.l + iw, y2: M.t + ih, stroke: "#9aa0a6" }));
+  if (eLo < 0 && eHi > 0) {
+    const y0 = Y(alts[0], 0);
+    svg.appendChild(mEl("line", { x1: M.l, y1: y0, x2: M.l + iw, y2: y0, stroke: "#bdc1c6", "stroke-dasharray": "4 3" }));
+  }
+  svg.appendChild(
+    mEl("text", { x: M.l + iw, y: M.t + ih + 34, "text-anchor": "end", "font-size": 11, fill: "#777" },
+      cfg.label + (cfg.unit ? `, ${cfg.unit}` : ""))
+  );
+  svg.appendChild(
+    mEl("text", { x: M.l, y: 14, "font-size": 11, fill: "#777" }, `EMV, ${unit || "значение"}`)
+  );
+
+  // отметка текущего значения
+  if (cfg.current >= xmin && cfg.current <= xmax)
+    svg.appendChild(
+      mEl("line", { x1: X(cfg.current), y1: M.t, x2: X(cfg.current), y2: M.t + ih, stroke: "#222", "stroke-dasharray": "3 3", "stroke-opacity": 0.6 })
+    );
+
+  // линии серий
+  for (const sr of series) {
+    const y = yOf(sr);
+    let d = "";
+    let pen = false;
+    for (const p of sr.pts) {
+      if (!Number.isFinite(p.y)) {
+        pen = false;
+        continue;
+      }
+      d += (pen ? " L" : " M") + ` ${X(p.x).toFixed(1)} ${y(p.y).toFixed(1)}`;
+      pen = true;
+    }
+    svg.appendChild(
+      mEl("path", {
+        d,
+        fill: "none",
+        stroke: sr.color,
+        "stroke-width": sr.voi ? 2.8 : 1.6,
+        "stroke-linejoin": "round",
+        "stroke-opacity": sr.voi ? 1 : 0.9,
+      })
+    );
+  }
+  // точки на текущем значении
+  for (const sr of series) {
+    const p = sr.pts.reduce((b, q) => (Math.abs(q.x - cfg.current) < Math.abs(b.x - cfg.current) ? q : b));
+    if (Number.isFinite(p.y))
+      svg.appendChild(mEl("circle", { cx: X(p.x), cy: Y(sr, p.y), r: 4, fill: sr.color, stroke: "#fff", "stroke-width": 1.2 }));
+  }
+
+  // точка смены решения (пересечение линий EMV альтернатив)
+  if (cross) {
+    const cx = X(cross.x);
+    const cy = Y(alts[0], cross.y);
+    svg.appendChild(mEl("circle", { cx, cy, r: 6, fill: "#fff", stroke: "#222", "stroke-width": 1.6 }));
+    const above = cy - M.t > 46;
+    const end = cx > W - 140 ? "end" : cx < M.l + 140 ? "start" : "middle";
+    svg.appendChild(
+      mEl(
+        "text",
+        {
+          x: cx,
+          y: above ? cy - 20 : cy + 26,
+          "text-anchor": end,
+          "font-size": 11,
+          "font-weight": 700,
+          fill: "#222",
+        },
+        `смена решения: ${fmtVal(cross.x)}${cfg.unit ? " " + cfg.unit : ""}`
+      )
+    );
+  }
+
+  // наведение: вертикаль и точки
+  const hover = mEl("g", { style: "display:none" });
+  hover.appendChild(mEl("line", { x1: 0, y1: M.t, x2: 0, y2: M.t + ih, stroke: "#444", "stroke-width": 1 }));
+  const hoverDots = series.map((sr) => {
+    const c = mEl("circle", { r: 4, fill: sr.color, stroke: "#fff", "stroke-width": 1.2, style: "display:none" });
+    hover.appendChild(c);
+    return c;
+  });
+  svg.appendChild(hover);
+  svg._hover = { hover, hoverDots, series, X, Y };
+
+  // легенда
+  let lx = M.l;
+  const ly = 38;
+  for (const sr of [voiSr, ...alts].filter(Boolean)) {
+    svg.appendChild(mEl("line", { x1: lx, y1: ly - 4, x2: lx + 18, y2: ly - 4, stroke: sr.color, "stroke-width": sr.voi ? 3 : 2 }));
+    svg.appendChild(mEl("text", { x: lx + 23, y: ly, "font-size": 11, fill: "#333" }, sr.name));
+    lx += 23 + sr.name.length * 6.3 + 22;
+  }
+  return svg;
+}
+
+function bindSweepHover(svg, samples, cfg, readout, unit) {
+  const { hover, hoverDots, series, X, Y } = svg._hover;
+  const names = series.map((s) => s.name);
+  svg.addEventListener("mousemove", (ev) => {
+    const r = svg.getBoundingClientRect();
+    const W = svg.viewBox.baseVal.width;
+    const fx = ((ev.clientX - r.left) / r.width) * W;
+    let best = samples[0];
+    for (const s of samples) if (Math.abs(X(s.x) - fx) < Math.abs(X(best.x) - fx)) best = s;
+    const x = X(best.x);
+    hover.style.display = "";
+    hover.firstChild.setAttribute("x1", x);
+    hover.firstChild.setAttribute("x2", x);
+    const parts = [];
+    series.forEach((sr, i) => {
+      const p = sr.pts.find((q) => q.x === best.x);
+      const dot = hoverDots[i];
+      if (p && Number.isFinite(p.y)) {
+        dot.style.display = "";
+        dot.setAttribute("cx", x);
+        dot.setAttribute("cy", Y(sr, p.y));
+        parts.push(`${names[i]} = ${fmt(p.y)}`);
+      } else dot.style.display = "none";
+    });
+    readout.textContent = `${cfg.label} = ${fmtVal(best.x)}${cfg.unit ? " " + cfg.unit : ""}:  ` + parts.join("   ·   ") + (unit ? ` (${unit})` : "");
+  });
+  svg.addEventListener("mouseleave", () => {
+    hover.style.display = "none";
+    for (const d of hoverDots) d.style.display = "none";
+    readout.textContent = "Наведите курсор на график, чтобы увидеть значения.";
+  });
+  readout.textContent = "Наведите курсор на график, чтобы увидеть значения.";
+}
+
+// закрытие окна: кнопка, клик мимо, Esc
+document.getElementById("modalClose").onclick = () => (document.getElementById("modalOverlay").hidden = true);
+document.getElementById("modalOverlay").addEventListener("click", (ev) => {
+  if (ev.target === ev.currentTarget) ev.currentTarget.hidden = true;
+});
+document.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") document.getElementById("modalOverlay").hidden = true;
+});
+
+</script>
+<script>
+/**
+ * Приложение: состояние задачи, форма параметров, пересчёт дерева и графиков,
+ * панели с изменяемой шириной.
+ *
+ * Любая правка идёт через функцию set*(state, ...): она применяется и к живому
+ * состоянию, и к его копии — поэтому график VOI от параметра считает ровно
+ * то же, что увидит пользователь, двигая слайдер.
+ */
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const N_MIN = 2;
+const N_MAX = 12;
+const SWEEP_ICON =
+  '<svg width="16" height="13" viewBox="0 0 16 13" aria-hidden="true">' +
+  '<path d="M1 11.5 C5 11.5 6.5 1.5 10 1.5 L15 1.5" fill="none" stroke="#006f00" stroke-width="1.8"/>' +
+  '<circle cx="10" cy="1.5" r="1.7" fill="#006f00"/></svg>';
+const METHOD_HINTS = {
+  condmean:
+    "Условные средние: значение ступени — среднее величины внутри интервала вероятностей; " +
+    "мат.ожидание сохраняется при любом числе ступеней (способ Excel-модуля " +
+    "«Расчёт дискретного логнормального распределения»).",
+  midpoint: "Квантили середин: значение ступени — квантиль в середине интервала вероятностей.",
+};
+const LINK_HINT =
+  "Правка точек подгоняет непрерывную кривую (МНК — лист «Подбор логнормального распределения» " +
+  "в Excel-модуле), правка кривой пересчитывает точки и дерево.";
+
+let scale = 1;
+let userZoomed = false; // пользователь менял масштаб кнопками — не подгоняем автоматически
+let currentRoot = null;
+let state = null; // состояние задачи; null — загружен файл JSON
+let discMethod = "condmean";
+const rows = {}; // id контрола формы → {set(ranges)}
+let lastEdit = "scalar"; // источник последней правки: scalar | disc | cont
+
+/** Число для поля ввода и подписей: 4 значащие цифры. */
+function fmtVal(v) {
+  if (!Number.isFinite(v)) return "";
+  return Number(v.toPrecision(4)).toString();
+}
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+// ==================================================================
+// Состояние
+// ==================================================================
+
+/**
+ * Состояние задачи: скалярные параметры, заморозки вероятностей и
+ * неопределённые величины {points, frozen, cont, range}.
+ */
+function makeState(tpl) {
+  const s = { tpl, method: discMethod, scalars: {}, frozen: {}, unc: {} };
+  for (const par of tpl.params) s.scalars[par.key] = par.def;
+  for (const u of tpl.uncertainties ?? []) {
+    const points = u.points.map(([value, prob], i) => ({
+      value,
+      prob,
+      label: u.labels ? u.labels[i] : null,
+    }));
+    const un = { points, frozen: points.map(() => false), cont: null, range: null };
+    // contParams шаблона (например сдвиг логнормального) фиксируется поверх подбора
+    const fitted = fitCont(u.contType, points, s.method, u.contParams);
+    un.cont = { type: u.contType, params: { ...fitted, ...(u.contParams || {}) } };
+    updateRange(un, true);
+    s.unc[u.key] = un;
+  }
+  return s;
+}
+
+function cloneState(s) {
+  const c = { tpl: s.tpl, method: s.method, scalars: { ...s.scalars }, frozen: { ...s.frozen }, unc: {} };
+  for (const [k, u] of Object.entries(s.unc)) {
+    c.unc[k] = {
+      points: u.points.map((p) => ({ ...p })),
+      frozen: [...u.frozen],
+      cont: { type: u.cont.type, params: { ...u.cont.params } },
+      range: u.range ? { ...u.range } : null,
+    };
+  }
+  return c;
+}
+
+/**
+ * Нормировка вероятностей группы: изменённый элемент k получает val, замороженные
+ * сохраняют значения, остаток до 1 делится между остальными пропорционально их
+ * текущим значениям. Возвращает новый массив вероятностей.
+ */
+function normalizeGroup(probs, frozen, k, val) {
+  const n = probs.length;
+  const out = probs.slice();
+  if (n > 1) {
+    let frozenSum = 0;
+    const free = [];
+    for (let j = 0; j < n; j++) {
+      if (j === k) continue;
+      if (frozen[j]) frozenSum += probs[j];
+      else free.push(j);
+    }
+    let rest = 1 - val - frozenSum;
+    if (free.length === 0) {
+      val = Math.max(0, 1 - frozenSum);
+      rest = 0;
+    } else if (rest < -1e-9) {
+      // места не хватает — прижимаем значение к допустимому максимуму
+      val = Math.max(0, 1 - frozenSum);
+      rest = 1 - val - frozenSum;
+    }
+    let freeSum = 0;
+    for (const j of free) freeSum += probs[j];
+    for (const j of free) out[j] = freeSum > 0 ? (probs[j] / freeSum) * rest : rest / free.length;
+  }
+  out[k] = val;
+  for (let j = 0; j < n; j++) out[j] = Math.max(0, out[j]);
+  return out;
+}
+
+// ==================================================================
+// Правки состояния (применимы к живому состоянию и к его копии)
+// ==================================================================
+
+/** Скалярный параметр; для вероятностей — с нормировкой группы. */
+function setScalar(s, key, val) {
+  const par = s.tpl.params.find((x) => x.key === key);
+  if (!par || !Number.isFinite(val)) return;
+  if (par.isProb) {
+    const group = par.probGroup
+      ? s.tpl.params.filter((x) => x.isProb && x.probGroup === par.probGroup)
+      : [par];
+    if (group.length > 1) {
+      const probs = normalizeGroup(
+        group.map((x) => s.scalars[x.key]),
+        group.map((x) => !!s.frozen[x.key]),
+        group.indexOf(par),
+        val
+      );
+      group.forEach((x, i) => (s.scalars[x.key] = probs[i]));
+      return;
+    }
+  }
+  s.scalars[key] = val;
+}
+
+/** Дискретное -> непрерывное: подбор параметров к текущим точкам (сдвиг сохраняется). */
+function refit(s, u) {
+  u.cont = { type: u.cont.type, params: fitCont(u.cont.type, u.points, s.method, u.cont.params) };
+}
+
+/**
+ * Непрерывное -> дискретное: значения точек пересчитываются из кривой,
+ * вероятности и порядок точек сохраняются.
+ */
+function regen(s, u, keepLabels = true) {
+  const vals = discFromCont(makeCont(u.cont.type, u.cont.params), u.points, s.method);
+  vals.forEach((pt, i) => {
+    u.points[i].value = pt.value;
+    if (!keepLabels) u.points[i].label = null;
+  });
+}
+
+function setPointValue(s, uKey, i, val) {
+  const u = s.unc[uKey];
+  if (!u || !Number.isFinite(val)) return;
+  u.points[i].value = val;
+  refit(s, u);
+}
+
+function setPointProb(s, uKey, i, val) {
+  const u = s.unc[uKey];
+  if (!u || !Number.isFinite(val)) return;
+  const probs = normalizeGroup(
+    u.points.map((p) => p.prob),
+    u.frozen,
+    i,
+    Math.min(1, Math.max(0, val))
+  );
+  u.points.forEach((pt, j) => (pt.prob = probs[j]));
+  refit(s, u);
+}
+
+/** Параметр непрерывного распределения; значения за пределами допустимого прижимаются. */
+function setContParam(s, uKey, key, val) {
+  const u = s.unc[uKey];
+  if (!u || !Number.isFinite(val)) return;
+  const p = { ...u.cont.params, [key]: val };
+  const t = u.cont.type;
+  const eps = Math.max(1e-9, Math.abs(val) * 1e-6);
+  // сдвиг логнормальных семейств — структурный параметр: держим его строго
+  // ниже всех точек и заново подбираем mu/sigma по величинам (x − сдвиг)
+  if ((t === "lognormal" || t === "percentiles") && key === "shift") {
+    const minPt = Math.min(...u.points.map((q) => q.value));
+    p.shift = Math.min(val, minPt - Math.max(1e-9, Math.abs(minPt) * 1e-6));
+    u.cont.params = p;
+    refit(s, u);
+    regen(s, u);
+    return;
+  }
+  if (t === "lognormal") p.sigma = Math.max(1e-4, p.sigma);
+  else if (t === "normal") p.std = Math.max(1e-6, p.std);
+  else if (t === "triangular") {
+    if (key === "min") p.min = Math.min(p.min, p.mode);
+    if (key === "mode") p.mode = Math.min(p.max, Math.max(p.min, p.mode));
+    if (key === "max") p.max = Math.max(p.max, p.mode);
+  } else if (t === "percentiles") {
+    if (key === "p10") p.p10 = Math.max(eps, Math.min(p.p10, p.p50 - eps));
+    if (key === "p50") p.p50 = Math.max(p.p10 + eps, Math.min(p.p50, p.p90 - eps));
+    if (key === "p90") p.p90 = Math.max(p.p50 + eps, p.p90);
+  }
+  if (!validContParams(t, p)) return;
+  u.cont.params = p;
+  regen(s, u);
+}
+
+/** Смена семейства: новая кривая подгоняется к текущим точкам, точки не меняются.
+    Нижняя граница логнормального наследуется от прежнего семейства, если она
+    была задана (shift), и остаётся ниже всех точек. */
+function setContType(s, uKey, type) {
+  const u = s.unc[uKey];
+  if (!u || !CONT_PARAMS[type]) return;
+  const prevShift = (u.cont && Number(u.cont.params.shift)) || 0;
+  const params = fitCont(type, u.points, s.method, { shift: prevShift });
+  u.cont = { type, params };
+}
+
+/** Число ступеней: равные вероятности, значения из непрерывного распределения. */
+function setN(s, uKey, n) {
+  const u = s.unc[uKey];
+  if (!u) return;
+  n = Math.max(N_MIN, Math.min(N_MAX, Math.round(n)));
+  const pts = Array.from({ length: n }, () => ({ value: 0, prob: 1 / n }));
+  const vals = discFromCont(makeCont(u.cont.type, u.cont.params), pts, s.method);
+  u.points = vals.map((p) => ({ value: p.value, prob: p.prob, label: null }));
+  u.frozen = Array(n).fill(false);
+}
+
+/** Способ дискретизации: значения точек пересчитываются из непрерывных кривых. */
+function setMethod(s, method) {
+  s.method = method;
+  for (const u of Object.values(s.unc)) regen(s, u);
+}
+
+// ==================================================================
+// Диапазоны слайдеров
+// ==================================================================
+
+function niceStep(x) {
+  if (!(x > 0) || !Number.isFinite(x)) return 0.01;
+  const e = Math.pow(10, Math.floor(Math.log10(x)));
+  const m = x / e;
+  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * e;
+}
+
+/**
+ * Диапазон значений величины (для слайдеров точек и параметров распределения):
+ * следует за непрерывной кривой; при follow = false только расширяется,
+ * чтобы слайдер не «убегал» при правке самих точек.
+ */
+function updateRange(u, follow) {
+  const r = makeCont(u.cont.type, u.cont.params).range();
+  let lo = r.lo;
+  let hi = r.hi;
+  for (const pt of u.points) {
+    lo = Math.min(lo, pt.value);
+    hi = Math.max(hi, pt.value);
+  }
+  if (u.range && !follow) {
+    lo = Math.min(lo, u.range.lo);
+    hi = Math.max(hi, u.range.hi);
+  }
+  if (!(Number.isFinite(lo) && Number.isFinite(hi))) {
+    lo = 0;
+    hi = 1;
+  }
+  if (hi - lo < 1e-9 * Math.max(1, Math.abs(hi))) {
+    const m = Math.max(0.5, Math.abs(hi) * 0.5);
+    lo -= m;
+    hi += m;
+  }
+  const pad = (hi - lo) * 0.03;
+  lo -= pad;
+  hi += pad;
+  u.range = { lo, hi, step: niceStep((hi - lo) / 100) };
+}
+
+/** Диапазон слайдера параметра непрерывного распределения. */
+function paramRange(u, key) {
+  const { lo, hi, step } = u.range;
+  const t = u.cont.type;
+  const P = u.cont.params;
+  const meta = CONT_PARAMS[t].find((x) => x.key === key);
+  if (key === "shift") {
+    // нижняя граница: от размаха ниже кривой до чуть-чуть ниже самой низкой точки
+    const minPt = Math.min(...u.points.map((q) => q.value));
+    const span = hi - lo;
+    return {
+      min: lo - span,
+      max: minPt - span * 0.005,
+      step: niceStep(span / 200),
+    };
+  }
+  const spread = meta.spread;
+  if (spread) {
+    if (t === "lognormal") return { min: 0.005, max: Math.max(1.5, 2 * P.sigma), step: 0.005 };
+    const top = Math.max((hi - lo) / 2, 2 * P.std);
+    return { min: 0.005, max: top, step: niceStep(top / 200) };
+  }
+  if (t === "lognormal") {
+    if (lo > 0) {
+      const a = Math.log(lo);
+      const b = Math.max(Math.log(hi), P.mu + 0.05);
+      return { min: a, max: b, step: niceStep((b - a) / 100) };
+    }
+    return { min: P.mu - 2, max: P.mu + 2, step: 0.01 };
+  }
+  return { min: lo, max: Math.max(hi, P[key]), step };
+}
+
+// ==================================================================
+// Вычисление и показ
+// ==================================================================
+
+/** Строит и решает дерево по состоянию (чистая функция). */
+function buildTree(s) {
+  const u = {};
+  for (const [k, x] of Object.entries(s.unc)) u[k] = x.points;
+  const root = s.tpl.build(s.scalars, u);
+  collapseSingleChance(root);
+  const warns = checkProbabilities(root);
+  solveTree(root);
+  const rows = layoutTree(root);
+  return { root, warns, rows };
+}
+
+function applyScale() {
+  const svg = document.querySelector("#canvas svg");
+  if (!svg) return;
+  const vb = svg.viewBox.baseVal;
+  svg.style.width = vb.width * scale + "px";
+  svg.style.height = vb.height * scale + "px";
+}
+
+/** Масштаб, при котором дерево целиком помещается по ширине панели (не больше 100%). */
+function fitZoom() {
+  const svg = document.querySelector("#canvas svg");
+  if (!svg) return;
+  const w = $("canvas").clientWidth - 20;
+  if (w > 0) scale = Math.min(1, w / svg.viewBox.baseVal.width);
+}
+
+/** Полный пересчёт: дерево, показатели, графики распределений. */
+function recompute() {
+  if (!state) return;
+  const res = buildTree(state);
+  currentRoot = res.root;
+  renderTree(res.root, $("canvas"));
+  if (!userZoomed) fitZoom(); // пока пользователь не менял масштаб — вписываем дерево в панель
+  applyScale();
+  showStats(res.root, res.warns, state.tpl.payoffUnit);
+  renderCharts();
+}
+
+function renderCharts() {
+  renderDistPanel(state, $("distPanel"));
+}
+
+function showStats(root, warns, unit) {
+  const u = unit || "";
+  let html = `EMV <b>${fmt(root.emv)}</b>`;
+  if (root.voi != null) html += ` VOI <b>${fmt(root.voi)}</b>`;
+  if (u) html += ` <span style="color:#666;font-size:12px">${u}</span>`;
+  $("results").innerHTML = html;
+
+  let s = "";
+  if (root.type === "decision") {
+    s =
+      "EMV альтернатив: " +
+      root.childEdges
+        .map((e) => `${e.optimal ? "✓ " : ""}${(e.name || "(ветвь)") + " = " + fmt(e.childNode.emv + e.payoff)}`)
+        .join(" · ");
+    let wi = null, wo = null;
+    for (const e of root.childEdges) {
+      const v = e.childNode.emv + e.payoff;
+      if (e.voiInfo === "with_info") wi = v;
+      if (e.voiInfo === "without_info") wo = v;
+    }
+    if (wi !== null && wo !== null)
+      s += ` · информация окупается, пока её стоимость не превышает VOI (с учётом стоимости: ${fmt(wi - wo)})`;
+  }
+  s += ` · исходов: ${countTerminals(root)}`;
+  if (warns && warns.length) s += ` · <span class="warn">${warns.join(" · ")}</span>`;
+  $("status").innerHTML = s;
+}
+
+// ==================================================================
+// Форма
+// ==================================================================
+
+function renderForm() {
+  const tpl = state.tpl;
+  const form = $("templateForm");
+  for (const k in rows) delete rows[k];
+  form.innerHTML = "";
+
+  const secUnc = el("div", "fsection unc");
+  secUnc.appendChild(el("h3", "", "Неопределённость"));
+  const secData = el("div", "fsection");
+  secData.appendChild(el("h3", "", "Исходные данные"));
+
+  for (const u of tpl.uncertainties ?? []) secUnc.appendChild(uncBlock(u));
+  for (const par of tpl.params) (par.section === "unc" ? secUnc : secData).appendChild(scalarRow(par));
+  if (!secUnc.querySelector(".prow")) secUnc.appendChild(el("div", "empty", "Нет параметров."));
+  if (!secData.querySelector(".prow")) secData.appendChild(el("div", "empty", "Нет параметров."));
+
+  const actions = el("div", "form-actions");
+  const reset = el("button", "", "Сбросить к условию задачи");
+  reset.type = "button";
+  reset.onclick = resetState;
+  actions.appendChild(reset);
+  form.append(secUnc, secData, actions);
+}
+
+function resetState() {
+  state = makeState(state.tpl);
+  renderForm();
+  refresh({ ranges: true, follow: true });
+}
+
+/**
+ * Строка параметра: подпись + кнопка графика VOI, слайдер + поле (+ галочка
+ * заморозки для вероятностей). value() и range() читают состояние.
+ * apply(s, v) правит состояние s (живое или копию) — как слайдер, так и график VOI.
+ */
+function paramRow(o) {
+  const row = el("div", "prow");
+  const head = el("div", "phead");
+  const label = el("span", "plabel");
+  if (o.idx) label.appendChild(el("span", "idx", o.idx));
+  label.appendChild(document.createTextNode(o.label));
+  if (o.unit) label.appendChild(el("span", "unit", ", " + o.unit));
+  if (o.note) label.appendChild(el("span", "unit", " · " + o.note));
+  head.appendChild(label);
+  const btn = el("button", "sweep-btn");
+  btn.type = "button";
+  btn.title = "График VOI от параметра (при прочих равных)";
+  btn.innerHTML = SWEEP_ICON;
+  btn.onclick = () =>
+    openSweepModal({
+      label: o.sweepLabel ?? o.label,
+      unit: o.sweepUnit ?? o.unit,
+      range: o.range(),
+      current: o.value(),
+      apply: o.apply,
+    });
+  head.appendChild(btn);
+  row.appendChild(head);
+
+  const ctl = el("div", "pctl");
+  const slider = document.createElement("input");
+  slider.type = "range";
+  const rg = o.range();
+  slider.min = rg.min;
+  slider.max = rg.max;
+  slider.step = rg.step;
+  const text = document.createElement("input");
+  text.type = "text";
+  text.inputMode = "decimal";
+  let freeze = null;
+  if (o.isProb) {
+    freeze = document.createElement("input");
+    freeze.type = "checkbox";
+    freeze.checked = !!o.frozen();
+    freeze.title = "Заморозить значение (не участвует в нормировке суммы = 1)";
+    freeze.onchange = () => {
+      o.onFreeze(freeze.checked);
+    };
+  }
+  const edit = (v) => {
+    lastEdit = o.kind;
+    o.apply(state, v);
+    refresh({ ranges: false });
+  };
+  const release = () => refresh({ ranges: true, follow: lastEdit !== "disc" });
+  slider.oninput = () => edit(Number(slider.value));
+  slider.onchange = release;
+  text.oninput = () => {
+    if (text.value.trim() === "") return;
+    const v = Number(text.value.replace(",", "."));
+    if (Number.isFinite(v)) edit(v);
+  };
+  text.onchange = release;
+  ctl.append(slider, text);
+  if (freeze) ctl.appendChild(freeze);
+  row.appendChild(ctl);
+
+  rows[o.id] = {
+    slider,
+    text,
+    set(ranges) {
+      const v = o.value();
+      if (document.activeElement !== text) text.value = fmtVal(v);
+      if (ranges && o.range) {
+        const r = o.range();
+        slider.min = r.min;
+        slider.max = r.max;
+        slider.step = r.step;
+      }
+      slider.value = v; // за пределами диапазона браузер сам прижмёт ползунок
+      if (freeze) freeze.checked = !!o.frozen();
+    },
+  };
+  return row;
+}
+
+function scalarRow(par) {
+  const fixed = { min: par.min, max: par.max, step: par.step ?? 0.01 };
+  return paramRow({
+    id: "s:" + par.key,
+    label: par.label,
+    unit: par.unit,
+    range: () => fixed,
+    value: () => state.scalars[par.key],
+    isProb: !!par.isProb,
+    frozen: () => !!state.frozen[par.key],
+    onFreeze: (v) => {
+      state.frozen[par.key] = v;
+      refresh({ ranges: false });
+    },
+    apply: (s, v) => setScalar(s, par.key, v),
+    kind: "scalar",
+  });
+}
+
+/** Блок неопределённой величины: ступени, дискретные точки, непрерывное распределение. */
+function uncBlock(u) {
+  const un = state.unc[u.key];
+  const box = el("div", "unc-box");
+
+  const head = el("div", "unc-head");
+  head.appendChild(el("b", "", u.label + (u.unit ? ", " + u.unit : "")));
+  const steps = el("div", "steps");
+  const cnt = el("b", "", String(un.points.length));
+  const mkStepBtn = (txt, dn) => {
+    const b = el("button", "", txt);
+    b.type = "button";
+    b.title = dn < 0 ? "Меньше ступеней" : "Больше ступеней";
+    b.disabled = dn < 0 ? un.points.length <= N_MIN : un.points.length >= N_MAX;
+    b.onclick = () => {
+      lastEdit = "cont";
+      setN(state, u.key, un.points.length + dn);
+      renderForm();
+      refresh({ ranges: true, follow: true });
+    };
+    return b;
+  };
+  steps.append(mkStepBtn("−", -1), cnt, mkStepBtn("+", 1), el("span", "", "ступеней"));
+  steps.title = "Число состояний (ступеней) дискретного распределения: от " + N_MIN + " до " + N_MAX;
+  head.appendChild(steps);
+  box.appendChild(head);
+
+  box.appendChild(el("div", "subhead", "Дискретное распределение"));
+  un.points.forEach((pt, i) => {
+    box.appendChild(
+      paramRow({
+        id: `v:${u.key}:${i}`,
+        label: "значение",
+        idx: i + 1,
+        note: pt.label,
+        sweepLabel: `${u.label}: значение ступени ${i + 1}${pt.label ? ` («${pt.label}»)` : ""}`,
+        sweepUnit: u.unit,
+        range: () => {
+          const r = state.unc[u.key].range;
+          return { min: r.lo, max: r.hi, step: r.step };
+        },
+        value: () => state.unc[u.key].points[i].value,
+        apply: (s, v) => setPointValue(s, u.key, i, v),
+        kind: "disc",
+      })
+    );
+    box.appendChild(
+      paramRow({
+        id: `p:${u.key}:${i}`,
+        label: "вероятность",
+        idx: i + 1,
+        note: pt.label,
+        sweepLabel: `${u.label}: вероятность ступени ${i + 1}${pt.label ? ` («${pt.label}»)` : ""}`,
+        range: () => ({ min: 0, max: 1, step: 0.01 }),
+        value: () => state.unc[u.key].points[i].prob,
+        isProb: true,
+        frozen: () => !!state.unc[u.key].frozen[i],
+        onFreeze: (v) => {
+          state.unc[u.key].frozen[i] = v;
+          refresh({ ranges: false });
+        },
+        apply: (s, v) => setPointProb(s, u.key, i, v),
+        kind: "disc",
+      })
+    );
+  });
+
+  const sub = el("div", "subhead");
+  sub.appendChild(el("span", "", "Непрерывное распределение"));
+  const sel = document.createElement("select");
+  sel.title = "Семейство, аппроксимирующее дискретное распределение";
+  for (const t of CONT_TYPES) {
+    const op = document.createElement("option");
+    op.value = t.id;
+    op.textContent = t.label;
+    if (t.id === un.cont.type) op.selected = true;
+    sel.appendChild(op);
+  }
+  sel.onchange = () => {
+    lastEdit = "cont";
+    setContType(state, u.key, sel.value);
+    renderForm();
+    refresh({ ranges: true, follow: true });
+  };
+  sub.appendChild(sel);
+  box.appendChild(sub);
+  for (const pp of CONT_PARAMS[un.cont.type]) {
+    box.appendChild(
+      paramRow({
+        id: `c:${u.key}:${pp.key}`,
+        label: pp.label,
+        sweepLabel: `${u.label}: ${pp.label} (${CONT_TYPES.find((t) => t.id === un.cont.type).label.toLowerCase()})`,
+        range: () => paramRange(state.unc[u.key], pp.key),
+        value: () => state.unc[u.key].cont.params[pp.key],
+        apply: (s, v) => setContParam(s, u.key, pp.key, v),
+        kind: "cont",
+      })
+    );
+  }
+  return box;
+}
+
+function syncForm(ranges) {
+  for (const r of Object.values(rows)) r.set(ranges);
+}
+
+/** После любой правки: обновить диапазоны (если просили), контролы, дерево, графики. */
+function refresh(opts = {}) {
+  if (!state) return;
+  if (opts.ranges) for (const u of Object.values(state.unc)) updateRange(u, opts.follow !== false);
+  syncForm(!!opts.ranges);
+  recompute();
+}
+
+// ==================================================================
+// Инициализация
+// ==================================================================
+
+// --- шаблоны ---
+const tplSel = $("templateSelect");
+TEMPLATES.forEach((t, i) => {
+  const o = document.createElement("option");
+  o.value = i;
+  o.textContent = t.title;
+  tplSel.appendChild(o);
+});
+tplSel.onchange = () => {
+  const tpl = TEMPLATES[tplSel.value];
+  if (!tpl) {
+    state = null;
+    $("templateForm").innerHTML = "";
+    renderDistPanel(null, $("distPanel"));
+    return;
+  }
+  userZoomed = false;
+  state = makeState(tpl);
+  renderForm();
+  refresh({ ranges: true, follow: true });
+};
+
+// --- способ дискретизации ---
+const methodSel = $("methodSelect");
+function showMethodHint() {
+  $("methodHint").textContent = METHOD_HINTS[discMethod] + " " + LINK_HINT;
+}
+methodSel.onchange = () => {
+  discMethod = methodSel.value;
+  showMethodHint();
+  if (!state) return;
+  setMethod(state, discMethod);
+  refresh({ ranges: true, follow: true });
+};
+showMethodHint();
+
+// --- зум ---
+$("btnZoomIn").onclick = () => {
+  userZoomed = true;
+  scale = Math.min(3, scale * 1.2);
+  applyScale();
+};
+$("btnZoomOut").onclick = () => {
+  userZoomed = true;
+  scale = Math.max(0.15, scale / 1.2);
+  applyScale();
+};
+$("btnZoomReset").onclick = () => {
+  userZoomed = true;
+  scale = 1;
+  applyScale();
+};
+$("btnZoomFit").onclick = () => {
+  userZoomed = false;
+  fitZoom();
+  applyScale();
+};
+
+// --- свой файл ---
+$("btnOpen").onclick = () => $("fileInput").click();
+$("fileInput").onchange = (ev) => {
+  const f = ev.target.files[0];
+  ev.target.value = "";
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const j = JSON.parse(reader.result);
+      // JSON SilverDecisions или собственный формат {type, name, childEdges}
+      loadTree(j.data && j.data.trees ? importSilverDecisions(j) : j);
+    } catch (e) {
+      alert("Ошибка чтения JSON: " + e.message);
+    }
+  };
+  reader.readAsText(f);
+};
+
+function loadTree(root) {
+  currentRoot = root;
+  collapseSingleChance(root);
+  const warns = checkProbabilities(root);
+  solveTree(root);
+  layoutTree(root);
+  userZoomed = false;
+  renderTree(root, $("canvas"));
+  fitZoom();
+  applyScale();
+  showStats(root, warns, state ? state.tpl.payoffUnit : "");
+}
+
+// --- панели с изменяемой шириной ---
+function paneLimits(side) {
+  const other = side === "left" ? "right" : "left";
+  const otherW = $(other).getBoundingClientRect().width;
+  return { min: 290, max: Math.max(290, window.innerWidth - otherW - 9 * 2 - 200) };
+}
+
+function setPaneWidth(side, w) {
+  const { min, max } = paneLimits(side);
+  $(side).style.width = Math.max(min, Math.min(max, w)) + "px";
+}
+
+function saveLayout() {
+  try {
+    localStorage.setItem(
+      "dt.layout",
+      JSON.stringify({
+        left: $("left")._w || $("left").offsetWidth,
+        right: $("right")._w || $("right").offsetWidth,
+        leftHidden: $("left").hidden,
+        rightHidden: $("right").hidden,
+      })
+    );
+  } catch (e) {
+    /* приватный режим — не важно */
+  }
+}
+
+function makeSplitter(splitEl, side) {
+  let startX = 0;
+  let startW = 0;
+  splitEl.addEventListener("pointerdown", (ev) => {
+    startX = ev.clientX;
+    startW = $(side).getBoundingClientRect().width;
+    splitEl.setPointerCapture(ev.pointerId);
+    splitEl.classList.add("active");
+    document.body.classList.add("resizing");
+    ev.preventDefault();
+  });
+  splitEl.addEventListener("pointermove", (ev) => {
+    if (!splitEl.classList.contains("active")) return;
+    const dx = ev.clientX - startX;
+    setPaneWidth(side, side === "left" ? startW + dx : startW - dx);
+    scheduleCharts();
+  });
+  const end = () => {
+    if (!splitEl.classList.contains("active")) return;
+    splitEl.classList.remove("active");
+    document.body.classList.remove("resizing");
+    saveLayout();
+  };
+  splitEl.addEventListener("pointerup", end);
+  splitEl.addEventListener("pointercancel", end);
+  // двойной щелчок — скрыть панель (освободить место дереву) или вернуть
+  splitEl.addEventListener("dblclick", () => {
+    const pane = $(side);
+    if (pane.hidden) {
+      pane.hidden = false;
+      setPaneWidth(side, pane._w || 400);
+    } else {
+      pane._w = pane.offsetWidth;
+      pane.hidden = true;
+    }
+    saveLayout();
+    scheduleCharts();
+  });
+}
+makeSplitter($("splitLeft"), "left");
+makeSplitter($("splitRight"), "right");
+
+// графики перерисовываются под новую ширину панели (не чаще кадра)
+let chartFrame = 0;
+function scheduleCharts() {
+  if (chartFrame) return;
+  chartFrame = requestAnimationFrame(() => {
+    chartFrame = 0;
+    if (!userZoomed) fitZoom();
+    applyScale();
+    if (state) renderCharts();
+  });
+}
+window.addEventListener("resize", scheduleCharts);
+
+try {
+  const saved = JSON.parse(localStorage.getItem("dt.layout") || "null");
+  if (saved && saved.left) setPaneWidth("left", saved.left);
+  if (saved && saved.right) setPaneWidth("right", saved.right);
+  if (saved && saved.leftHidden) $("left").hidden = true;
+  if (saved && saved.rightHidden) $("right").hidden = true;
+} catch (e) {
+  /* нет сохранённого состояния */
+}
+
+// --- старт: первая задача ---
+tplSel.value = "0";
+tplSel.onchange();
+
+</script>
+</body>
+</html>

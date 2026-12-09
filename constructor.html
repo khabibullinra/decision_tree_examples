@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Деревья решений и VOI — нефтяной инжиниринг</title>
+<style>
+  :root {
+    --panel-bg: #f5f6f8; --border: #d0d4da; --accent: #1a3a5c; --green: #006f00;
+    --unc-bg: #fffde7; --unc-border: #e0a800; --unc-head: #7a5800;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; font-family: -apple-system, "Segoe UI", sans-serif; font-size: 13px; color: #222;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  header { flex: none; padding: 8px 20px; background: #1a3a5c; color: #fff; }
+  header h1 { margin: 0; font-size: 17px; }
+  header p { margin: 2px 0 0; font-size: 12px; opacity: .8; }
+
+  /* --- три панели с разделителями --- */
+  #layout { flex: 1; min-height: 0; display: flex; }
+  .pane { overflow-y: auto; overflow-x: hidden; padding: 12px; }
+  .pane[hidden] { display: none; }
+  #left { width: 380px; min-width: 290px; background: var(--panel-bg); }
+  #right { width: 410px; min-width: 290px; background: #fbfbfd; }
+  #center { flex: 1; min-width: 200px; display: flex; flex-direction: column; min-height: 0; background: #fff; }
+  .vsplit {
+    flex: none; width: 9px; cursor: col-resize; z-index: 5; touch-action: none;
+    background: linear-gradient(to right, transparent 3px, var(--border) 3px, var(--border) 6px, transparent 6px);
+  }
+  .vsplit:hover, .vsplit.active {
+    background: linear-gradient(to right, transparent 2px, var(--accent) 2px, var(--accent) 7px, transparent 7px);
+  }
+  body.resizing { cursor: col-resize; user-select: none; }
+  body.resizing iframe, body.resizing input { pointer-events: none; }
+
+  /* --- центральная панель --- */
+  #toolbar {
+    flex: none; display: flex; align-items: center; gap: 4px; padding: 8px 12px;
+    border-bottom: 1px solid var(--border); background: #fff; flex-wrap: wrap;
+  }
+  #results { margin-left: auto; font-size: 13px; white-space: nowrap; padding-left: 12px; }
+  #results b { color: var(--green); font-size: 17px; margin: 0 14px 0 4px; }
+  #status { flex: none; padding: 4px 12px; font-size: 12px; color: #555; border-bottom: 1px solid #e8eaee; background: #fafbfc; }
+  #status .warn { color: #b06000; }
+  #canvas { flex: 1; overflow: auto; background: #fdfdfd; }
+  #placeholder { color: #888; padding: 40px; text-align: center; }
+
+  /* --- общие элементы --- */
+  button {
+    padding: 6px 11px; border: 1px solid var(--border); border-radius: 6px; background: #fff;
+    cursor: pointer; font-size: 13px; font-family: inherit; color: #222;
+  }
+  button:hover { background: #eef1f5; }
+  select {
+    padding: 5px 6px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px;
+    font-family: inherit; background: #fff; color: #222; max-width: 100%;
+  }
+  h2 {
+    font-size: 12px; margin: 0 0 8px; color: var(--accent); text-transform: uppercase;
+    letter-spacing: .5px; font-weight: 700;
+  }
+  .section { margin-bottom: 14px; }
+
+  /* --- форма --- */
+  .fsection { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-top: 10px; background: #fff; }
+  .fsection.unc { background: var(--unc-bg); border-color: var(--unc-border); }
+  .fsection h3 {
+    margin: 0 0 8px; font-size: 12px; font-weight: 700; color: var(--accent);
+    text-transform: uppercase; letter-spacing: .5px;
+  }
+  .fsection.unc h3 { color: var(--unc-head); }
+  .fsection .empty { color: #888; font-size: 12px; }
+  .unc-box {
+    border: 1px solid #ecd98a; border-left: 3px solid var(--unc-border); border-radius: 6px;
+    padding: 8px 8px 4px; margin-bottom: 8px; background: rgba(255, 255, 255, .65);
+  }
+  .unc-box:last-child { margin-bottom: 0; }
+  .unc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .unc-head b { font-size: 13px; }
+  .steps { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #555; white-space: nowrap; }
+  .steps button { padding: 0 0; width: 20px; height: 20px; line-height: 18px; font-size: 14px; border-radius: 4px; }
+  .steps b { min-width: 16px; text-align: center; color: #222; }
+  .subhead {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 6px;
+    font-size: 11px; font-weight: 700; color: #666; text-transform: uppercase; letter-spacing: .4px;
+  }
+  .subhead select { font-size: 12px; padding: 3px 4px; text-transform: none; font-weight: 400; letter-spacing: 0; }
+  .prow { margin-bottom: 6px; }
+  .phead { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; }
+  .plabel { flex: 1; min-width: 0; }
+  .plabel .idx { color: #8a6d00; font-weight: 700; margin-right: 4px; }
+  .plabel .unit { color: #888; }
+  .sweep-btn {
+    flex: none; padding: 2px 5px; line-height: 0; border-radius: 4px; border-color: transparent; background: transparent;
+  }
+  .sweep-btn:hover { background: #e3ecdf; border-color: #b9d0b0; }
+  .sweep-btn svg { display: block; }
+  .pctl { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+  .pctl input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); margin: 0; }
+  .fsection.unc .pctl input[type=range] { accent-color: #b07d00; }
+  .pctl input[type=text] {
+    width: 78px; flex: none; padding: 3px 5px; font-size: 12px; font-family: inherit;
+    border: 1px solid var(--border); border-radius: 5px; text-align: right; background: #fff; color: #222;
+  }
+  .pctl input[type=checkbox] { flex: none; margin: 0; accent-color: #1a3a5c; width: 14px; height: 14px; cursor: pointer; }
+  .form-actions { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
+
+  /* --- правая панель --- */
+  .method-row { display: flex; align-items: center; gap: 8px; font-size: 12px; margin-bottom: 4px; }
+  .method-row select { flex: 1; min-width: 0; }
+  .hint { font-size: 12px; color: #666; margin: 0 0 10px; line-height: 1.35; }
+  .dist-block {
+    border: 1px solid var(--border); border-radius: 8px; padding: 10px 10px 6px; margin-bottom: 12px; background: #fff;
+  }
+  .dist-block h3 { margin: 0 0 4px; font-size: 14px; color: var(--accent); }
+  .dist-stats { font-size: 12px; color: #444; line-height: 1.45; margin-bottom: 6px; }
+  .dist-stats span { white-space: nowrap; display: inline-block; margin-right: 12px; }
+  .dist-block svg { display: block; width: 100%; margin-top: 4px; }
+  .chart-title { font-size: 11px; font-weight: 700; color: #777; text-transform: uppercase; letter-spacing: .4px; margin-top: 8px; }
+  .event-row { margin: 10px 0 4px; }
+  .event-label { font-size: 12px; margin-bottom: 4px; }
+  .event-bar { display: flex; height: 16px; border-radius: 4px; overflow: hidden; border: 1px solid #c5cad1; }
+  .event-yes { background: #1a3a5c; opacity: .8; }
+  .event-no { background: #dfe3e8; }
+  .event-values { font-size: 11px; color: #555; margin-top: 2px; }
+
+  /* --- всплывающее окно графика VOI --- */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(20, 30, 40, .45); z-index: 100;
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal-overlay[hidden] { display: none; }
+  .modal {
+    background: #fff; border-radius: 10px; box-shadow: 0 12px 40px rgba(0, 0, 0, .35);
+    width: min(960px, 100%); max-height: 100%; overflow: auto; padding: 14px 16px 12px;
+  }
+  .modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+  .modal-head h3 { margin: 0; font-size: 16px; color: var(--accent); }
+  .modal-head button { font-size: 18px; line-height: 1; padding: 2px 9px; flex: none; }
+  .modal svg { display: block; width: 100%; }
+  .modal .note { font-size: 12px; color: #555; margin-top: 6px; line-height: 1.45; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Деревья решений и ценность информации</h1>
+  <p>Учебное приложение · задачи нефтяного инжиниринга · совместимо с форматом SilverDecisions</p>
+</header>
+
+<div id="layout">
+  <aside id="left" class="pane">
+    <div class="section">
+      <h2>Конструктор задачи</h2>
+      <select id="templateSelect" style="width:100%"><option value="">— выберите шаблон —</option></select>
+      <div id="templateForm"></div>
+    </div>
+  </aside>
+  <div class="vsplit" id="splitLeft" title="Потянуть, чтобы изменить ширину панели; двойной щелчок — скрыть или показать панель"></div>
+
+  <main id="center">
+    <div id="toolbar">
+      <button id="btnOpen" title="Файл JSON SilverDecisions или собственный формат дерева">Открыть JSON…</button>
+      <input type="file" id="fileInput" accept=".json" hidden>
+      <button id="btnZoomOut" title="Уменьшить">−</button>
+      <button id="btnZoomReset" title="Масштаб 100%">100%</button>
+      <button id="btnZoomIn" title="Увеличить">+</button>
+      <button id="btnZoomFit" title="Вписать дерево в панель">Вписать</button>
+      <span id="results"></span>
+    </div>
+    <div id="status"></div>
+    <div id="canvas"><div id="placeholder">Выберите задачу слева или загрузите JSON-файл дерева.</div></div>
+  </main>
+
+  <div class="vsplit" id="splitRight" title="Потянуть, чтобы изменить ширину панели; двойной щелчок — скрыть или показать панель"></div>
+  <aside id="right" class="pane">
+    <div class="section">
+      <h2>Распределения</h2>
+      <div class="method-row">
+        <span>Дискретизация непрерывного:</span>
+        <select id="methodSelect">
+          <option value="condmean">Условные средние (как в Excel)</option>
+          <option value="midpoint">Квантили середин</option>
+        </select>
+      </div>
+      <p class="hint" id="methodHint"></p>
+      <div id="distPanel"><p class="hint">Выберите задачу с неопределённой величиной.</p></div>
+    </div>
+  </aside>
+</div>
+
+<div id="modalOverlay" class="modal-overlay" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-head">
+      <h3 id="modalTitle"></h3>
+      <button id="modalClose" title="Закрыть (Esc)">×</button>
+    </div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<script src="tree.js?v=11"></script>
+<script src="render.js?v=13"></script>
+<script src="distributions.js?v=6"></script>
+<script src="templates.js?v=12"></script>
+<script src="distpanel.js?v=5"></script>
+<script src="sensitivity.js?v=5"></script>
+<script src="app.js?v=6"></script>
+</body>
+</html>
