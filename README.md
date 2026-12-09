@@ -2,6 +2,15 @@
 Репозиторий содержит примеры построения деревьев решений с использованием http://silverdecisions.pl/ созданные для учебных курсов РГУ нефти и газа имени И.М.Губкина
 Также есть полезные расчетные инструменты для облегчения проведения расчетов деревьев решений.
 
+## Интерактивные веб-приложения
+
+Все приложения собраны на лендинге: **[Деревья решений и VOI — учебные приложения](https://khabibullinra.github.io/decision_tree_examples/)**
+
+- [Конструктор задач и деревьев решений](https://khabibullinra.github.io/decision_tree_examples/constructor.html) — шаблоны задач, редактор дерева, дискретизация распределений, анализ чувствительности
+- [Деревья решений и VOI — КВД/ОПЗ](https://khabibullinra.github.io/decision_tree_examples/decision-tree.html) — дискретное дерево, VOI/VOII, EVPI
+- [VOI с непрерывными распределениями](https://khabibullinra.github.io/decision_tree_examples/voi-continuous.html) — EVPI/EVI для непрерывных априорных распределений
+- [Задача 2 — дискретное и непрерывное в одном приложении](https://khabibullinra.github.io/decision_tree_examples/task2.html)
+
 # Задачи
 
 ## 1.Задача про покупку/продажу месторождения
