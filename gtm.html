@@ -1,0 +1,1502 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ГТМ (ГРП) на обводнённом фонде — дерево решений и ценность информации</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#fff; --ink:#1b1f24; --muted:#5b6570;
+    --line:#dfe3e8; --accent:#1a73e8; --green:#006f00;
+    --dec:#ff7777; --cha:#ffe95c; --ter:#63d471;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.55 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+  header{padding:18px 22px;background:#fff;border-bottom:1px solid var(--line)}
+  header h1{margin:0 0 4px;font-size:18px;letter-spacing:-.01em}
+  header p{margin:0;color:var(--muted);font-size:12.5px}
+  nav{display:flex;gap:2px;padding:0 22px;background:#fff;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  nav button{border:0;background:transparent;padding:11px 14px;font:inherit;font-size:13.5px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent}
+  nav button.on{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+  main{padding:18px 22px 48px;max-width:1180px;margin:0 auto}
+  section{display:none}
+  section.on{display:block}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+  .card h2{margin:0 0 10px;font-size:15px}
+  .card h3{margin:16px 0 8px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+  .grid{display:grid;gap:10px 14px;grid-template-columns:repeat(auto-fill,minmax(168px,1fr))}
+  label.f{display:flex;flex-direction:column;gap:3px;font-size:11.5px;color:var(--muted)}
+  label.f input,label.f select{border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit;font-size:13.5px;color:var(--ink);background:#fff;width:100%}
+  label.f input:focus,label.f select:focus{outline:2px solid #cfe0fb;border-color:var(--accent)}
+  .kpis{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(168px,1fr))}
+  .kpi{border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:#fbfcfd}
+  .kpi b{display:block;font-size:17px;letter-spacing:-.01em;margin-bottom:1px}
+  .kpi span{font-size:11.5px;color:var(--muted);line-height:1.35;display:block}
+  .kpi.good b{color:var(--green)}
+  .kpi.bad b{color:#b3261e}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:right;white-space:nowrap}
+  th:first-child,td:first-child{text-align:left;white-space:normal}
+  thead th{font-size:11px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);font-weight:600}
+  tr.best td{background:#eef7ee;font-weight:600}
+  .note{font-size:12px;color:var(--muted);margin-top:10px}
+  .warn{color:#7a4300;background:#fff6e5;border:1px solid #f0d9a8;border-radius:8px;padding:8px 10px;font-size:12.5px;margin-bottom:10px}
+  svg{max-width:100%;height:auto;display:block}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:4px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+  code{background:#eef1f4;padding:1px 5px;border-radius:4px;font-size:12.5px}
+  .charts{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(420px,1fr))}
+  .hm td{font-size:10.5px;padding:3px 2px;text-align:center;border:1px solid #fff;white-space:nowrap}
+  .hm th{font-size:10px;padding:3px 2px;text-align:center;color:var(--muted);font-weight:500}
+  .hm td.mx{outline:2px solid #b3261e;outline-offset:-2px;font-weight:700}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+  .btn{border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:7px;padding:7px 13px;font:inherit;font-size:13px;cursor:pointer}
+  .btn.sec{background:#fff;color:var(--accent)}
+  ul{margin:6px 0 0;padding-left:20px}
+  li{margin:3px 0}
+  .unc{border:1px solid var(--line);border-radius:9px;padding:10px 12px;margin-bottom:10px;background:#fbfcfd}
+  .unc-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+  .unc-head b{font-size:13px}
+  .unc-head select{border:1px solid var(--line);border-radius:6px;padding:4px 7px;font:inherit;font-size:12.5px;background:#fff}
+  .unc-sub{font-size:11.5px;color:var(--muted);margin:6px 0 2px}
+  .pill{display:inline-block;border-radius:20px;padding:1px 8px;font-size:11px;background:#e8f0fe;color:#1a4b9c}
+  .muted{color:var(--muted)}
+  .split{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+  @media(max-width:760px){.split{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>ГТМ (ГРП) на обводнённом фонде скважин — дерево решений и ценность информации</h1>
+  <p>Непрерывные распределения запасов и скин-фактора, характеристика вытеснения ln ВНФ, программа скин-фактора после ГТМ, EVPI и EVI</p>
+</header>
+
+<nav>
+  <button class="on" data-tab="tab-cond">Условие и модель</button>
+  <button data-tab="tab-tree">Дерево решений</button>
+  <button data-tab="tab-voi">Ценность информации</button>
+  <button data-tab="tab-sens">Где VOI максимальна</button>
+</nav>
+
+<main>
+
+<!-- ================= УСЛОВИЕ ================= -->
+<section id="tab-cond" class="on">
+  <div class="card">
+    <h2>Постановка</h2>
+    <p style="margin-top:0">Скважина на обводнённом фонде: дебит по жидкости <code>Q<sub>ж</sub> = 50 м³/сут</code>, дебит по нефти <code>Q<sub>н</sub> = 10 т/сут</code>.
+    Извлекаемые запасы оценены по характеристике вытеснения <code>ln ВНФ</code> от накопленной добычи нефти: <code>p10 = 40</code>, <code>p50 = 20</code>, <code>p90 = 10</code> тыс. т.
+    Планируется ГТМ (ГРП) стоимостью <code>10 млн руб</code>, которое снижает скин-фактор до <code>−5</code> с линейным возвратом к нулю за 3 года.
+    Текущий скин неизвестен: <code>S = 4</code> (30%), <code>S = 2</code> (30%), <code>S = 0</code> (40%).</p>
+    <p><b>Экономические условия:</b> цена нефти <code>10 тыс. руб/т</code>, ставка дисконтирования <code>10 % годовых</code>.</p>
+    <p>Требуется: оценить целесообразность ГТМ и его справедливую стоимость; оценить ценность информации об исследовании скина и об уточнении запасов
+    (точное определение, снижение СКО в 2 раза, снижение СКО в 10 раз); найти параметры, при которых ценность информации максимальна.</p>
+  </div>
+
+  <div class="card">
+    <h2>Модель</h2>
+    <h3>1. Характеристика вытеснения</h3>
+    <p style="margin:0">Линейный рост логарифма водонефтяного фактора от накопленной добычи до предельного <code>ВНФ = 100</code>:</p>
+    <p style="margin:6px 0"><code>ln ВНФ(N) = ln ВНФ₀ + (ln 100 − ln ВНФ₀) · N / R</code>, &nbsp; <code>f<sub>в</sub> = ВНФ / (1 + ВНФ)</code></p>
+    <p style="margin:0">Текущее состояние восстанавливается из дебитов: <code>ВНФ₀ = (Q<sub>ж</sub> − Q<sub>н</sub>/ρ) / (Q<sub>н</sub>/ρ)</code>, плотность <code>ρ</code> задаётся.</p>
+
+    <h3>2. Скин-фактор и продуктивность</h3>
+    <p style="margin:0">При установившейся фильтрации <code>J ∝ 1/(B + S)</code>, где <code>B = ln(r<sub>к</sub>/r<sub>с</sub>)</code>. Отсюда дебит жидкости после ГТМ:</p>
+    <p style="margin:6px 0"><code>Q<sub>ж</sub>(t) = Q<sub>ж</sub><sup>набл</sup> · (B + S₀) / (B + S(t))</code>, &nbsp; <code>S(t) = −5 · (1 − t / T<sub>скин</sub>)</code> при <code>t ≤ T<sub>скин</sub></code>, далее <code>S = 0</code></p>
+
+    <h3>3. Экономика</h3>
+    <p style="margin:0"><code>Q<sub>н</sub>(t) = Q<sub>ж</sub>(t) · (1 − f<sub>в</sub>(N)) · ρ</code>, &nbsp; <code>dN/dt = Q<sub>н</sub>(t)</code>, &nbsp;
+    <code>NPV = ∫ Q<sub>н</sub>(t) · цена · (1+r)<sup>−t</sup> dt</code>, &nbsp; <code>r = 10 %/год</code></p>
+    <p style="margin:6px 0">Расчёт останавливается при достижении экономического предела <code>Q<sub>н</sub> &lt; q<sub>эко</sub></code> или при <code>N = R</code>.</p>
+
+    <h3>4. Непрерывные распределения</h3>
+    <p style="margin:0"><b>Запасы</b> — логнормальное распределение, точно подобранное по трём квантилям <code>p10 / p50 / p90</code>
+    (p10 трактуется как оптимистичная оценка: <code>F(p10) = 0.9</code>). Для 10 / 20 / 40 тыс. т получается
+    <code>μ<sub>ln</sub> = ln 20</code>, <code>σ<sub>ln</sub> ≈ 0.54</code>, что даёт <code>E[R] ≈ 23</code> тыс. т.</p>
+    <p style="margin:6px 0"><b>Скин</b> — нормальное распределение с моментным подбором по априорной оценке 4 / 2 / 0 с весами 30 / 30 / 40
+    (<code>E[S] = 1.8</code>, <code>σ<sub>S</sub> ≈ 1.66</code>). При трёх ступенях дискретизации оно воспроизводит
+    исходные значения: <code>≈ 0 / 1.8 / 3.6</code>. Доступны также логнормальное со сдвигом <code>−B</code>
+    (физическое ограничение <code>S &gt; −ln(r<sub>к</sub>/r<sub>с</sub>)</code>) и треугольное семейства.</p>
+    <p style="margin:0">Все ожидания и ценности информации считаются <b>интегрированием по непрерывным распределениям</b>:
+    интервал вероятностей разбивается на ступени, значение ступени — условное среднее величины внутри интервала (сохраняет мат.ожидание).</p>
+  </div>
+
+  <div class="card">
+    <h2>Принятые допущения — прочтите до интерпретации</h2>
+    <div class="warn">
+      При заданной характеристике вытеснения накопленная добыча до <code>ВНФ = 100</code> равна запасам <code>R</code> и <b>не зависит от скина</b>: ГТМ только ускоряет выработку.
+      Стоимость ускорения создаётся дисконтированием при ставке <code>10 %/год</code> (задана в условии) и экономическим пределом по дебиту.
+      При <code>r = 0</code> и <code>q<sub>эко</sub> = 0</code> эффект ГТМ стремится к нулю: вся нефть извлекается в обоих случаях, разница только в сроках. Это проверка модели.
+    </div>
+    <ul>
+      <li><b>Ставка дисконтирования</b> <code>r = 10 %/год</code> — часть условия задачи; меняется в форме на вкладке «Дерево решений».</li>
+      <li><b>Экономический предел</b> <code>q<sub>эко</sub> = 1 т/сут</code> — дебит, ниже которого скважина останавливается.</li>
+      <li><b>Запасы</b> — параметр формы характеристики вытеснения (теоретическая выработка до ВНФ = 100); фактическая добыча может остановиться раньше по экономическому пределу.</li>
+      <li><b>Плотность нефти</b> <code>ρ = 0.85 т/м³</code> — переход между дебитом по жидкости (м³) и по нефти (т).</li>
+      <li><b>Скин и запасы независимы</b>: совместная плотность — произведение маргинальных.</li>
+      <li><b>Непрерывная аппроксимация</b> дискретной априорной оценки с массой на границе (скин 0) допускает небольшую вероятность отрицательных значений скина; это физически допустимо, но при интерпретации помните, что исходное условие задавало <code>S ≥ 0</code>.</li>
+      <li><b>Исследование скина</b> — наблюдение <code>y = S + ε</code>, <code>ε ~ N(0, σ<sub>e</sub>)</code>; «снизить СКО в k раз» означает <code>σ<sub>e</sub> = σ<sub>prior</sub> / √(k²−1)</code>.
+      Для запасов то же в логарифмической шкале: <code>y = ln R + ε</code>.</li>
+      <li><b>Дерево решений</b> — дискретная аппроксимация непрерывных распределений с настраиваемым числом ступеней; EVPI и EVI считаются по непрерывным распределениям, поэтому дерево и таблица VOI могут немного расходиться при малом числе ступеней.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================= ДЕРЕВО ================= -->
+<section id="tab-tree">
+  <div class="card">
+    <h2>Исходные данные</h2>
+    <div id="warnHost"></div>
+    <div class="grid">
+      <label class="f">Дебит по жидкости, м³/сут<input id="in_Qliq" type="number" step="1" value="50"></label>
+      <label class="f">Дебит по нефти, т/сут<input id="in_Qoil" type="number" step="0.5" value="10"></label>
+      <label class="f">Цена нефти, тыс. руб/т<input id="in_price" type="number" step="0.5" value="10"></label>
+      <label class="f">Плотность нефти, т/м³<input id="in_rho" type="number" step="0.01" value="0.85"></label>
+      <label class="f">B = ln(rк/rс)<input id="in_B" type="number" step="0.1" value="7"></label>
+      <label class="f">Предел ВНФ<input id="in_WORlim" type="number" step="1" value="100"></label>
+      <label class="f">Экономический предел, т/сут<input id="in_qEco" type="number" step="0.1" value="1"></label>
+      <label class="f">Ставка дисконтирования, 1/год<input id="in_r" type="number" step="0.01" value="0.10"></label>
+      <label class="f">Скин после ГТМ<input id="in_Snew" type="number" step="0.5" value="-5"></label>
+      <label class="f">Возврат скина к нулю, лет<input id="in_tSkin" type="number" step="0.5" value="3"></label>
+      <label class="f">Стоимость ГТМ, млн руб<input id="in_Cgtm" type="number" step="1" value="10"></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Неопределённости</h2>
+
+    <div class="unc" id="uncSkin">
+      <div class="unc-head">
+        <b>Скин-фактор S₀</b>
+        <span class="pill" id="skinInfo">—</span>
+        <select id="skinMode">
+          <option value="cont">непрерывное</option>
+          <option value="disc">дискретное (как в условии)</option>
+        </select>
+        <select id="skinFam">
+          <option value="normal">нормальное</option>
+          <option value="lognormal">логнормальное со сдвигом −B</option>
+          <option value="triangular">треугольное</option>
+        </select>
+        <label class="f" style="flex-direction:row;align-items:center;gap:6px;font-size:12px">
+          ступеней в дереве
+          <input id="skinN" type="number" min="2" max="5" step="1" value="3" style="width:62px">
+        </label>
+      </div>
+      <div class="unc-sub">Априорная оценка (используется для подбора непрерывного распределения):</div>
+      <div class="grid" id="skinPts">
+        <label class="f">S, вариант 1<input id="in_S0" type="number" step="0.5" value="4"></label>
+        <label class="f">вес 1<input id="in_wS0" type="number" step="0.05" value="0.30"></label>
+        <label class="f">S, вариант 2<input id="in_S1" type="number" step="0.5" value="2"></label>
+        <label class="f">вес 2<input id="in_wS1" type="number" step="0.05" value="0.30"></label>
+        <label class="f">S, вариант 3<input id="in_S2" type="number" step="0.5" value="0"></label>
+        <label class="f">вес 3<input id="in_wS2" type="number" step="0.05" value="0.40"></label>
+      </div>
+    </div>
+
+    <div class="unc" id="uncRes">
+      <div class="unc-head">
+        <b>Извлекаемые запасы R, тыс. т</b>
+        <span class="pill" id="resInfo">—</span>
+        <select id="resMode">
+          <option value="cont">непрерывное</option>
+          <option value="disc">дискретное (как в условии)</option>
+        </select>
+        <select id="resFam">
+          <option value="lognormal">логнормальное по p10/p50/p90</option>
+          <option value="normal">нормальное по p10/p50/p90</option>
+          <option value="triangular">треугольное</option>
+        </select>
+        <label class="f" style="flex-direction:row;align-items:center;gap:6px;font-size:12px">
+          ступеней в дереве
+          <input id="resN" type="number" min="2" max="5" step="1" value="3" style="width:62px">
+        </label>
+      </div>
+      <div class="unc-sub">Квантили (p10 — оптимистичная оценка, превышается с вероятностью 10 %):</div>
+      <div class="grid">
+        <label class="f">p10<input id="in_p10" type="number" step="1" value="40"></label>
+        <label class="f">p50<input id="in_p50" type="number" step="1" value="20"></label>
+        <label class="f">p90<input id="in_p90" type="number" step="1" value="10"></label>
+      </div>
+      <div class="unc-sub">Веса для дискретного режима:</div>
+      <div class="grid">
+        <label class="f">вес p10<input id="in_wR0" type="number" step="0.05" value="0.30"></label>
+        <label class="f">вес p50<input id="in_wR1" type="number" step="0.05" value="0.40"></label>
+        <label class="f">вес p90<input id="in_wR2" type="number" step="0.05" value="0.30"></label>
+      </div>
+    </div>
+
+    <div class="row">
+      <button class="btn sec" id="btnReset">Сбросить к условию задачи</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Результат</h2>
+    <div class="kpis" id="kpiHost"></div>
+  </div>
+
+  <div class="card">
+    <h2>Дерево решений</h2>
+    <p class="note" style="margin-top:0" id="treeNote"></p>
+    <div id="treeHost"></div>
+    <div class="legend">
+      <span><i style="background:var(--dec)"></i>решение</span>
+      <span><i style="background:var(--cha);border-radius:50%"></i>неопределённость</span>
+      <span><i style="background:var(--ter);border-radius:50% 0"></i>исход (NPV, млн руб)</span>
+    </div>
+    <p class="note">Зелёным выделена оптимальная ветвь. На терминальных узлах: NPV сценария и его вероятность. Стоимость ГТМ уже учтена в значениях ветви «Да».</p>
+  </div>
+
+  <div class="card">
+    <h2>Матрица выплат, млн руб</h2>
+    <div id="matrixHost"></div>
+    <h3>Диагностика расчёта</h3>
+    <div id="diagHost"></div>
+  </div>
+</section>
+
+<!-- ================= VOI ================= -->
+<section id="tab-voi">
+  <div class="card">
+    <h2>Ценность информации</h2>
+    <p style="margin-top:0">Считается интегрированием по непрерывным распределениям как прирост ожидаемого выигрыша от возможности принять решение с учётом сигнала исследования.
+    Это максимальная цена, которую имеет смысл заплатить за такое исследование: если оно стоит дешевле — покупать выгодно.</p>
+    <div id="voiHost"></div>
+    <p class="note" id="voiNote"></p>
+  </div>
+
+  <div class="card">
+    <h2>Правило решения после исследования</h2>
+    <p style="margin-top:0">Апостериорное ожидание выигрыша ГТМ как функция показания исследования <code>y</code> (при снижении СКО в 10 раз).
+    Там, где кривая пересекает ноль, решение меняется — именно эти области и создают ценность информации.</p>
+    <div id="policyHost"></div>
+  </div>
+
+  <div class="card">
+    <h2>Сравнение с дискретным деревом</h2>
+    <p style="margin-top:0">Сходимость непрерывного расчёта и дискретной аппроксимации при увеличении числа ступеней. Показывает, что дерево — это удобная визуализация, а не источник ошибки.</p>
+    <div id="convHost"></div>
+  </div>
+</section>
+
+<!-- ================= ЧУВСТВИТЕЛЬНОСТЬ ================= -->
+<section id="tab-sens">
+  <div class="card">
+    <h2>Ценность информации от параметров</h2>
+    <p style="margin-top:0">Каждая точка — полный пересчёт при данном значении параметра (ускоренный расчёт на грубой сетке интегрирования).
+    Ценность информации максимальна там, где решение «на грани»: сигнал может перевернуть выбор.</p>
+    <div class="charts">
+      <div><h3>От стоимости ГТМ</h3><div id="chartCost"></div></div>
+      <div><h3>От цены нефти</h3><div id="chartPrice"></div></div>
+      <div><h3>От ставки дисконтирования</h3><div id="chartR"></div></div>
+      <div><h3>От разброса запасов</h3><div id="chartRes"></div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Карта ценности информации</h2>
+    <p style="margin-top:0">EVPI (совершенная информация по обеим неопределённостям) на сетке «стоимость ГТМ × ставка дисконтирования». Максимум отмечен рамкой.</p>
+    <div class="row">
+      <button class="btn" id="btnHeat">Рассчитать карту</button>
+      <span class="note" id="hmBest" style="margin:0"></span>
+    </div>
+    <div id="hmHost" style="overflow-x:auto;margin-top:10px"></div>
+  </div>
+
+  <div class="card">
+    <h2>Вывод</h2>
+    <div id="conclHost"></div>
+  </div>
+</section>
+
+</main>
+
+<script>
+'use strict';
+
+/* ==================================================================
+   Утилиты
+   ================================================================== */
+const NS = 'http://www.w3.org/2000/svg';
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+
+function fmt(x, d) {
+  if (d === undefined) d = 1;
+  return Number.isFinite(x) ? x.toLocaleString('ru-RU', { minimumFractionDigits: d, maximumFractionDigits: d }) : '—';
+}
+function svgEl(tag, attrs, text) {
+  const el = document.createElementNS(NS, tag);
+  if (attrs) for (const k in attrs) el.setAttribute(k, attrs[k]);
+  if (text != null) el.textContent = text;
+  return el;
+}
+
+function normPdf0(z) { return Math.exp(-0.5 * z * z) / Math.sqrt(2 * Math.PI); }
+
+function normCdf(x) {
+  const t = 1 / (1 + 0.2316419 * Math.abs(x));
+  const d = 0.3989423 * Math.exp(-0.5 * x * x);
+  let p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.7814779 + t * (-1.821256 + t * 1.330274))));
+  return x > 0 ? 1 - p : p;
+}
+
+function normInv(p) {
+  p = clamp(p, 1e-12, 1 - 1e-12);
+  const a = [-39.6968302866538, 220.946098424521, -275.928510446969, 138.357751867269, -30.6647980661472, 2.50662827745924];
+  const b = [-54.4760987982241, 161.585836858041, -155.698979859887, 66.8013118877197, -13.2806815528857];
+  const c = [-0.00778489400243029, -0.322396458041136, -2.40075827716184, -2.54973253934373, 4.37466414146497, 2.93816398269878];
+  const d = [0.00778469570904146, 0.32246712907004, 2.445134137143, 3.75440866190742];
+  const pl = 0.02425;
+  let q, r;
+  if (p < pl) {
+    q = Math.sqrt(-2 * Math.log(p));
+    return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+           ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+  if (p > 1 - pl) {
+    q = Math.sqrt(-2 * Math.log(1 - p));
+    return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
+            ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
+  }
+  q = p - 0.5; r = q * q;
+  return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q /
+         (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+}
+
+function triQuantile(p, mn, mo, mx) {
+  if (!(mx > mn)) return mn;
+  mo = clamp(mo, mn, mx);
+  if (p * (mx - mn) < mo - mn) return mn + Math.sqrt(Math.max(0, p) * (mx - mn) * (mo - mn));
+  return mx - Math.sqrt(Math.max(0, 1 - p) * (mx - mn) * (mx - mo));
+}
+function triCdf(x, mn, mo, mx) {
+  if (x <= mn || !(mx > mn)) return 0;
+  if (x >= mx) return 1;
+  mo = clamp(mo, mn, mx);
+  if (mo > mn && x <= mo) return ((x - mn) * (x - mn)) / ((mx - mn) * (mo - mn));
+  if (mo < mx) return 1 - ((mx - x) * (mx - x)) / ((mx - mn) * (mx - mo));
+  return 1;
+}
+function triPdf(x, mn, mo, mx) {
+  if (x < mn || x > mx || !(mx > mn)) return 0;
+  const h = 2 / (mx - mn);
+  mo = clamp(mo, mn, mx);
+  if (mo > mn && x <= mo) return (h * (x - mn)) / (mo - mn);
+  if (mo < mx) return (h * (mx - x)) / (mx - mo);
+  return h;
+}
+function triCondMean(mn, mo, mx, pa, pb) {
+  const za = normInv(pa), zb = normInv(pb);
+  const m = 64, h = (zb - za) / m;
+  const f = (z) => triQuantile(normCdf(z), mn, mo, mx) * normPdf0(z);
+  let s = f(za) + f(zb);
+  for (let i = 1; i < m; i++) s += f(za + i * h) * (i % 2 ? 4 : 2);
+  return ((s * h) / 3) / (pb - pa);
+}
+
+/* ==================================================================
+   Распределения
+   ================================================================== */
+function makeCont(type, prm) {
+  const c = { type: type, prm: Object.assign({}, prm) };
+
+  if (type === 'lognormal') {
+    const shift = Number(prm.shift) || 0;
+    const mu = Number(prm.mu);
+    const sigma = Math.max(1e-4, Number(prm.sigma));
+    c.shift = shift; c.mu = mu; c.sigma = sigma;
+    c.pdf = (x) => {
+      const v = x - shift;
+      if (v <= 0) return 0;
+      return normPdf0((Math.log(v) - mu) / sigma) / (v * sigma);
+    };
+    c.cdf = (x) => (x <= shift ? 0 : normCdf((Math.log(x - shift) - mu) / sigma));
+    c.quantile = (p) => shift + Math.exp(mu + sigma * normInv(p));
+    c.moments = () => {
+      const m = Math.exp(mu + (sigma * sigma) / 2);
+      return { mean: shift + m, std: m * Math.sqrt(Math.exp(sigma * sigma) - 1) };
+    };
+    c.condMean = (pa, pb) => {
+      const za = normInv(pa), zb = normInv(pb);
+      const m = Math.exp(mu + (sigma * sigma) / 2);
+      return shift + (m * (normCdf(zb - sigma) - normCdf(za - sigma))) / (pb - pa);
+    };
+    c.lo = shift;
+    c.hi = shift + Math.exp(mu + sigma * normInv(0.9995));
+  } else if (type === 'normal') {
+    const mean = Number(prm.mean) || 0;
+    const std = Math.max(1e-6, Number(prm.std));
+    c.mean = mean; c.std = std;
+    c.pdf = (x) => normPdf0((x - mean) / std) / std;
+    c.cdf = (x) => normCdf((x - mean) / std);
+    c.quantile = (p) => mean + std * normInv(p);
+    c.moments = () => ({ mean: mean, std: std });
+    c.condMean = (pa, pb) => {
+      const za = normInv(pa), zb = normInv(pb);
+      return mean + (std * (normPdf0(za) - normPdf0(zb))) / (pb - pa);
+    };
+    c.lo = mean - 4 * std; c.hi = mean + 4 * std;
+  } else {
+    const mn = Number(prm.min);
+    const mx = Math.max(mn + 1e-6, Number(prm.max));
+    const mo = clamp(Number(prm.mode), mn, mx);
+    c.min = mn; c.mode = mo; c.max = mx;
+    c.pdf = (x) => triPdf(x, mn, mo, mx);
+    c.cdf = (x) => triCdf(x, mn, mo, mx);
+    c.quantile = (p) => triQuantile(p, mn, mo, mx);
+    c.moments = () => ({
+      mean: (mn + mo + mx) / 3,
+      std: Math.sqrt(Math.max(0, (mn * mn + mo * mo + mx * mx - mn * mo - mn * mx - mo * mx) / 18))
+    });
+    c.condMean = (pa, pb) => triCondMean(mn, mo, mx, pa, pb);
+    c.lo = mn; c.hi = mx;
+  }
+  return c;
+}
+
+function wlsLine(zs, ys, ws) {
+  let W = 0, mz = 0, my = 0;
+  for (let i = 0; i < zs.length; i++) { W += ws[i]; mz += ws[i] * zs[i]; my += ws[i] * ys[i]; }
+  if (!(W > 0)) return { a: 0, b: 0 };
+  mz /= W; my /= W;
+  let Szz = 0, Szy = 0;
+  for (let i = 0; i < zs.length; i++) {
+    Szz += ws[i] * (zs[i] - mz) * (zs[i] - mz);
+    Szy += ws[i] * (zs[i] - mz) * (ys[i] - my);
+  }
+  const b = Szz > 0 ? Szy / Szz : 0;
+  return { a: my - b * mz, b: b };
+}
+
+/** МНК-подбор логнормального со сдвигом по точкам {v, w}. */
+function fitLognormalPoints(points, shift) {
+  const pts = points
+    .filter((p) => Number.isFinite(p.v) && Number.isFinite(p.w) && p.w > 0 && p.v - shift > 1e-9)
+    .sort((a, b) => a.v - b.v);
+  if (pts.length < 2) return { mu: 0, sigma: 1 };
+  const total = pts.reduce((s, p) => s + p.w, 0);
+  const zs = [], ys = [], ws = [];
+  let cum = 0;
+  for (const p of pts) {
+    const w = p.w / total;
+    const pm = cum + w / 2;
+    cum += w;
+    zs.push(normInv(clamp(pm, 1e-6, 1 - 1e-6)));
+    ys.push(Math.log(p.v - shift));
+    ws.push(w);
+  }
+  const g = wlsLine(zs, ys, ws);
+  return { mu: g.a, sigma: Math.max(0.02, Math.abs(g.b)) };
+}
+
+/** Точный подбор логнормального по квантилям p10/p50/p90 (p10 — верхняя). */
+function fitLognormalPercentiles(p10, p50, p90, shift) {
+  shift = shift || 0;
+  const desc = p10 > p90;
+  const q = [
+    { p: 0.5, v: p50 - shift },
+    { p: desc ? 0.9 : 0.1, v: (desc ? p10 : p90) - shift },
+    { p: desc ? 0.1 : 0.9, v: (desc ? p90 : p10) - shift }
+  ].filter((x) => x.v > 1e-9);
+  if (q.length < 2) return { mu: 0, sigma: 1 };
+  const zs = q.map((x) => normInv(x.p));
+  const ys = q.map((x) => Math.log(x.v));
+  const ws = q.map(() => 1);
+  const g = wlsLine(zs, ys, ws);
+  return { mu: g.a, sigma: Math.max(0.02, Math.abs(g.b)) };
+}
+
+function fitNormalPercentiles(p10, p50, p90) {
+  const desc = p10 > p90;
+  const hi = desc ? p10 : p90;
+  const lo = desc ? p90 : p10;
+  return { mean: p50, std: Math.max(1e-6, (hi - lo) / (2 * 1.2816)) };
+}
+
+function weightedMoments(points) {
+  const total = points.reduce((s, p) => s + Math.max(0, p.w), 0) || 1;
+  let mean = 0;
+  for (const p of points) mean += (Math.max(0, p.w) / total) * p.v;
+  let varr = 0;
+  for (const p of points) varr += (Math.max(0, p.w) / total) * (p.v - mean) * (p.v - mean);
+  return { mean: mean, std: Math.max(1e-3, Math.sqrt(varr)) };
+}
+
+/* ==================================================================
+   Параметры и неопределённости
+   ================================================================== */
+const DEFAULTS = {
+  Qliq: 50, Qoil: 10, price: 10, rho: 0.85, B: 7,
+  WORlim: 100, qEco: 1, r: 0.10,
+  Snew: -5, tSkin: 3, Cgtm: 10,
+  skin: { mode: 'cont', fam: 'normal', n: 3, pts: [{ v: 4, w: 0.3 }, { v: 2, w: 0.3 }, { v: 0, w: 0.4 }] },
+  res: { mode: 'cont', fam: 'lognormal', n: 3, p10: 40, p50: 20, p90: 10, w: [0.3, 0.4, 0.3] },
+  dt: 30
+};
+const P = JSON.parse(JSON.stringify(DEFAULTS));
+
+const SCALARS = ['Qliq', 'Qoil', 'price', 'rho', 'B', 'WORlim', 'qEco', 'r', 'Snew', 'tSkin', 'Cgtm'];
+
+function num(id, def) {
+  const el = $(id);
+  if (!el) return def;
+  const v = parseFloat(String(el.value).replace(',', '.'));
+  return Number.isFinite(v) ? v : def;
+}
+
+function readParams() {
+  for (const k of SCALARS) P[k] = num('in_' + k, DEFAULTS[k]);
+  P.skin.mode = $('skinMode').value;
+  P.skin.fam = $('skinFam').value;
+  P.skin.n = clamp(Math.round(num('skinN', 3)), 2, 5);
+  P.skin.pts = [
+    { v: num('in_S0', 4), w: num('in_wS0', 0.3) },
+    { v: num('in_S1', 2), w: num('in_wS1', 0.3) },
+    { v: num('in_S2', 0), w: num('in_wS2', 0.4) }
+  ];
+  P.res.mode = $('resMode').value;
+  P.res.fam = $('resFam').value;
+  P.res.n = clamp(Math.round(num('resN', 3)), 2, 5);
+  P.res.p10 = num('in_p10', DEFAULTS.res.p10);
+  P.res.p50 = num('in_p50', DEFAULTS.res.p50);
+  P.res.p90 = num('in_p90', DEFAULTS.res.p90);
+  P.res.w = [num('in_wR0', 0.3), num('in_wR1', 0.4), num('in_wR2', 0.3)];
+}
+
+function contSkin() {
+  const pts = P.skin.pts;
+  if (P.skin.fam === 'lognormal') {
+    const minV = Math.min.apply(null, pts.map((p) => p.v));
+    const shift = Math.min(-P.B, minV - 0.05);
+    const f = fitLognormalPoints(pts, shift);
+    return makeCont('lognormal', { shift: shift, mu: f.mu, sigma: f.sigma });
+  }
+  if (P.skin.fam === 'normal') {
+    const m = weightedMoments(pts);
+    return makeCont('normal', { mean: m.mean, std: m.std });
+  }
+  const vs = pts.map((p) => p.v).slice().sort((a, b) => a - b);
+  let mode = pts[0].v, best = -Infinity;
+  for (const p of pts) if (p.w > best) { best = p.w; mode = p.v; }
+  return makeCont('triangular', { min: vs[0], mode: mode, max: Math.max(vs[2], vs[0] + 0.5) });
+}
+
+/**
+ * Запасы: поля заданы в тыс. т, а модель добычи работает в тоннах,
+ * поэтому распределение строится сразу в тоннах.
+ */
+function contRes() {
+  const K = 1000;
+  const p10 = P.res.p10 * K, p50 = P.res.p50 * K, p90 = P.res.p90 * K;
+  if (P.res.fam === 'lognormal') {
+    const f = fitLognormalPercentiles(p10, p50, p90, 0);
+    return makeCont('lognormal', { shift: 0, mu: f.mu, sigma: f.sigma });
+  }
+  if (P.res.fam === 'normal') {
+    const f = fitNormalPercentiles(p10, p50, p90);
+    return makeCont('normal', { mean: f.mean, std: f.std });
+  }
+  const lo = Math.min(p10, p90), hi = Math.max(p10, p90);
+  return makeCont('triangular', { min: lo, mode: clamp(p50, lo, hi), max: Math.max(hi, lo + 0.5) });
+}
+
+/** Сетка интегрирования: равные вероятности, значения — условные средние. */
+function probGrid(cont, n) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const pa = i / n, pb = (i + 1) / n;
+    out.push({ x: cont.condMean(pa, pb), w: 1 / n });
+  }
+  return out;
+}
+
+function discGrid(points) {
+  const total = points.reduce((s, p) => s + Math.max(0, p.w), 0);
+  const den = total > 0 ? total : 1;
+  return points.map((p) => ({ x: p.v, w: Math.max(0, p.w) / den }));
+}
+
+function gridFor(u, n) {
+  if (u.mode === 'disc') {
+    if (u === P.skin) return discGrid(u.pts);
+    return discGrid([
+      { v: P.res.p10 * 1000, w: P.res.w[0] },
+      { v: P.res.p50 * 1000, w: P.res.w[1] },
+      { v: P.res.p90 * 1000, w: P.res.w[2] }
+    ]);
+  }
+  return probGrid(u === P.skin ? contSkin() : contRes(), n);
+}
+
+function validate() {
+  const out = [];
+  const qVol = P.Qoil / Math.max(P.rho, 1e-6);
+  if (!(P.Qliq > qVol + 1e-9)) out.push('Дебит по жидкости должен превышать объёмный дебит нефти Qн/ρ = ' + fmt(qVol, 1) + ' м³/сут.');
+  if (!(P.WORlim > 1)) out.push('Предел ВНФ должен быть больше 1.');
+  if (P.B + Math.min.apply(null, P.skin.pts.map((p) => p.v)) <= 0.5) out.push('B + S ≤ 0.5: продуктивность не определена, уменьшите |скин| или увеличьте B.');
+  if (!(P.tSkin > 0)) out.push('Длительность возврата скина должна быть положительной.');
+  if (!(P.res.p10 > 0 && P.res.p50 > 0 && P.res.p90 > 0)) out.push('Оценки запасов p10/p50/p90 должны быть положительными.');
+  return out;
+}
+
+/* ==================================================================
+   Модель добычи
+   ================================================================== */
+function derived() {
+  const qOilVol = P.Qoil / Math.max(P.rho, 1e-6);
+  const qWat = Math.max(0, P.Qliq - qOilVol);
+  const WOR0 = qOilVol > 1e-9 ? qWat / qOilVol : 0;
+  return {
+    qOilVol: qOilVol,
+    qWat: qWat,
+    WOR0: WOR0,
+    lnWOR0: Math.log(Math.max(WOR0, 1e-9)),
+    lnLim: Math.log(Math.max(P.WORlim, 1.0001))
+  };
+}
+
+function skinAt(tDays, S0, gtm) {
+  if (!gtm) return S0;
+  const T = Math.max(0, P.tSkin * 365);
+  if (T <= 0) return 0;
+  if (tDays >= T) return 0;
+  return P.Snew * (1 - tDays / T);
+}
+
+function simulate(S0, R, gtm) {
+  const d = derived();
+  const res = { pv: 0, N: 0, t: 0, qEnd: 0 };
+  if (!(R > 0) || P.B + S0 <= 0.05) return res;
+
+  const tMax = 250 * 365;
+  let steps = 0;
+  while (res.N < R - 1e-9 && res.t < tMax && steps++ < 80000) {
+    const frac = Math.min(1, res.N / R);
+    const WOR = Math.exp(d.lnWOR0 + (d.lnLim - d.lnWOR0) * frac);
+    const fw = WOR / (1 + WOR);
+    const S = skinAt(res.t, S0, gtm);
+    const den = P.B + S;
+    if (den <= 0.05) return res;
+    const J = (P.B + S0) / den;
+    const q = P.Qliq * J * (1 - fw) * P.rho;
+    res.qEnd = q;
+    if (!(q > P.qEco)) break;
+
+    let dN = q * P.dt;
+    let dte = P.dt;
+    if (res.N + dN > R) { dN = R - res.N; dte = dN / q; }
+    const tm = res.t + dte / 2;
+    res.pv += q * dte * (P.price / 1000) / Math.pow(1 + P.r, tm / 365);
+    res.N += dN;
+    res.t += dte;
+  }
+  return res;
+}
+
+function npvOil(S0, R, gtm) { return simulate(S0, R, gtm).pv; }
+
+/* ==================================================================
+   Сетка выплат
+   ================================================================== */
+function payoffGrid(gS, gR) {
+  const vg = [], vb = [];
+  for (let i = 0; i < gS.length; i++) {
+    const rg = [], rb = [];
+    for (let j = 0; j < gR.length; j++) {
+      rg.push(npvOil(gS[i].x, gR[j].x, true));
+      rb.push(npvOil(gS[i].x, gR[j].x, false));
+    }
+    vg.push(rg);
+    vb.push(rb);
+  }
+  return { vg: vg, vb: vb, gS: gS, gR: gR };
+}
+
+function emvOf(M, C) {
+  let eg = 0, eb = 0;
+  for (let i = 0; i < M.gS.length; i++) {
+    for (let j = 0; j < M.gR.length; j++) {
+      const w = M.gS[i].w * M.gR[j].w;
+      eg += w * (M.vg[i][j] - C);
+      eb += w * M.vb[i][j];
+    }
+  }
+  return { g: eg, b: eb };
+}
+
+function nn(x) { return Number.isFinite(x) ? Math.max(0, x) : 0; }
+
+function evpiBoth(M, C) {
+  let e = 0;
+  for (let i = 0; i < M.gS.length; i++) {
+    for (let j = 0; j < M.gR.length; j++) {
+      const w = M.gS[i].w * M.gR[j].w;
+      e += w * Math.max(M.vg[i][j] - C, M.vb[i][j]);
+    }
+  }
+  const em = emvOf(M, C);
+  return nn(e - Math.max(em.g, em.b));
+}
+
+/** Маргинальные ожидания действий по состояниям одной переменной. */
+function marginals(M, C, which) {
+  const evG = [], evB = [];
+  if (which === 'skin') {
+    for (let i = 0; i < M.gS.length; i++) {
+      let g = 0, b = 0;
+      for (let j = 0; j < M.gR.length; j++) {
+        g += M.gR[j].w * (M.vg[i][j] - C);
+        b += M.gR[j].w * M.vb[i][j];
+      }
+      evG.push(g); evB.push(b);
+    }
+  } else {
+    for (let j = 0; j < M.gR.length; j++) {
+      let g = 0, b = 0;
+      for (let i = 0; i < M.gS.length; i++) {
+        g += M.gS[i].w * (M.vg[i][j] - C);
+        b += M.gS[i].w * M.vb[i][j];
+      }
+      evG.push(g); evB.push(b);
+    }
+  }
+  return { evG: evG, evB: evB };
+}
+
+function evpiVar(M, C, which) {
+  const mg = marginals(M, C, which);
+  const grid = which === 'skin' ? M.gS : M.gR;
+  let e = 0;
+  for (let i = 0; i < grid.length; i++) e += grid[i].w * Math.max(mg.evG[i], mg.evB[i]);
+  const em = emvOf(M, C);
+  return nn(e - Math.max(em.g, em.b));
+}
+
+/**
+ * EVI несовершенной информации по одной переменной.
+ * k — во сколько раз снижается СКО (Infinity — точно).
+ */
+function eviVar(M, C, which, k) {
+  const mg = marginals(M, C, which);
+  const grid = which === 'skin' ? M.gS : M.gR;
+  const xs = which === 'skin' ? grid.map((p) => p.x) : grid.map((p) => Math.log(Math.max(p.x, 1e-9)));
+  const ws = grid.map((p) => p.w);
+  const n = xs.length;
+
+  const em = emvOf(M, C);
+  const baseEmv = Math.max(em.g, em.b);
+
+  if (!Number.isFinite(k)) {
+    let e = 0;
+    for (let i = 0; i < n; i++) e += ws[i] * Math.max(mg.evG[i], mg.evB[i]);
+    return { evi: nn(e - baseEmv), sd: priorSd(xs, ws), se: 0 };
+  }
+
+  const sd = priorSd(xs, ws);
+  const se = Math.max(sd / Math.sqrt(Math.max(k * k - 1, 1e-9)), 1e-9);
+
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < n; i++) {
+    lo = Math.min(lo, xs[i] - 4 * se);
+    hi = Math.max(hi, xs[i] + 4 * se);
+  }
+  const m = clamp(Math.ceil((8 * (hi - lo)) / se), 81, 401);
+  const step = (hi - lo) / (m - 1);
+
+  const Z = [], Y = [];
+  let Zsum = 0;
+  for (let q = 0; q < m; q++) {
+    const y = lo + q * step;
+    let z = 0;
+    for (let i = 0; i < n; i++) {
+      const u = (y - xs[i]) / se;
+      z += ws[i] * Math.exp(-0.5 * u * u);
+    }
+    Z.push(z); Y.push(y); Zsum += z;
+  }
+  if (!(Zsum > 0)) return { evi: 0, sd: sd, se: se };
+  let e = 0;
+  for (let q = 0; q < m; q++) {
+    const z = Z[q];
+    if (!(z > 0)) continue;
+    const y = Y[q];
+    let eg = 0, eb = 0;
+    for (let i = 0; i < n; i++) {
+      const u = (y - xs[i]) / se;
+      const post = (ws[i] * Math.exp(-0.5 * u * u)) / z;
+      eg += post * mg.evG[i];
+      eb += post * mg.evB[i];
+    }
+    e += (z / Zsum) * Math.max(eg, eb);
+  }
+  return { evi: nn(e - baseEmv), sd: sd, se: se };
+}
+
+function priorSd(xs, ws) {
+  let mean = 0;
+  for (let i = 0; i < xs.length; i++) mean += ws[i] * xs[i];
+  let v = 0;
+  for (let i = 0; i < xs.length; i++) v += ws[i] * (xs[i] - mean) * (xs[i] - mean);
+  return Math.sqrt(Math.max(v, 1e-12));
+}
+
+/* ==================================================================
+   Дерево решений
+   ================================================================== */
+function node(type, name) { return { type: type, name: name, children: [] }; }
+function edge(n, name, payoff, prob) {
+  return { node: n, name: name, payoff: Number.isFinite(payoff) ? payoff : 0, prob: prob == null ? null : prob };
+}
+
+function buildTree(M, C, gS, gR) {
+  const root = node('decision', 'ГТМ?');
+
+  function branch(useGtm, label) {
+    const cS = node('chance', 'Скин S₀');
+    for (let i = 0; i < gS.length; i++) {
+      const cR = node('chance', 'Запасы R');
+      for (let j = 0; j < gR.length; j++) {
+        const v = useGtm ? M.vg[i][j] - C : M.vb[i][j];
+        cR.children.push(edge(node('terminal'), fmt(gR[j].x / 1000, 1) + ' тыс.т', v, gR[j].w));
+      }
+      cS.children.push(edge(cR, 'S=' + fmt(gS[i].x, 1), 0, gS[i].w));
+    }
+    return edge(cS, label, 0, 1);
+  }
+
+  root.children.push(branch(true, 'Да, ГТМ (−' + fmt(C, 0) + ' млн)'));
+  root.children.push(branch(false, 'Нет'));
+  return root;
+}
+
+function solveTree(root) {
+  (function rec(n, val, prob) {
+    if (n.type === 'terminal') { n.emv = 0; n.value = val; n.prob = prob; return; }
+    n.emv = 0;
+    const ce = [];
+    for (let k = 0; k < n.children.length; k++) {
+      const e = n.children[k];
+      const cp = n.type === 'chance' ? prob * (e.prob || 0) : prob;
+      rec(e.node, val + e.payoff, cp);
+      ce.push(e.node.emv + e.payoff);
+    }
+    if (n.type === 'decision') {
+      n.emv = Math.max.apply(null, ce);
+      for (let k = 0; k < n.children.length; k++) n.children[k].optimal = Math.abs(ce[k] - n.emv) < 1e-9;
+    } else {
+      for (let k = 0; k < n.children.length; k++) n.emv += ce[k] * (n.children[k].prob || 0);
+    }
+  })(root, 0, 1);
+  return root;
+}
+
+function layoutTree(root) {
+  let row = 0;
+  (function rows(n) {
+    for (let k = 0; k < n.children.length; k++) {
+      const c = n.children[k].node;
+      if (c.type === 'terminal') c.row = row++;
+      else rows(c);
+    }
+  })(root);
+  (function other(n, level) {
+    n.level = level;
+    if (!n.children.length) { if (n.row == null) n.row = 0; return n.row; }
+    let s = 0;
+    for (let k = 0; k < n.children.length; k++) s += other(n.children[k].node, level + 1);
+    n.row = s / n.children.length;
+    return n.row;
+  })(root, 0);
+  return row;
+}
+
+function renderTree(root, host) {
+  const nRows = layoutTree(root);
+  let maxLevel = 0;
+  (function depth(n, l) {
+    maxLevel = Math.max(maxLevel, l);
+    for (let k = 0; k < n.children.length; k++) depth(n.children[k].node, l + 1);
+  })(root, 0);
+
+  const dx = 205, dy = 32, padL = 74, padR = 150, padT = 26, padB = 16;
+  const W = padL + maxLevel * dx + padR;
+  const H = padT + Math.max(nRows, 1) * dy + padB;
+  const X = (l) => padL + l * dx;
+  const Y = (r) => padT + r * dy;
+
+  const svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, width: W, height: H });
+
+  (function drawEdges(n) {
+    for (let k = 0; k < n.children.length; k++) {
+      const e = n.children[k], c = e.node;
+      const x1 = X(n.level) + 9, x2 = X(c.level) - 9;
+      const xm = (x1 + x2) / 2;
+      const y1 = Y(n.row), y2 = Y(c.row);
+      svg.appendChild(svgEl('path', {
+        d: 'M' + x1 + ',' + y1 + ' H' + xm + ' V' + y2 + ' H' + x2,
+        fill: 'none',
+        stroke: e.optimal ? '#006f00' : '#9aa0a6',
+        'stroke-width': e.optimal ? 2.2 : 1.1
+      }));
+      if (e.name) {
+        svg.appendChild(svgEl('text', {
+          x: x1 + 6, y: y1 - 4, 'font-size': 10,
+          fill: e.optimal ? '#006f00' : '#3c444d',
+          'font-weight': e.optimal ? 600 : 400
+        }, e.name));
+      }
+      if (c.type === 'terminal') {
+        svg.appendChild(svgEl('text', {
+          x: x2 + 14, y: y2 + 3.5, 'font-size': 9.5, fill: '#3c444d'
+        }, 'v=' + fmt(e.payoff, 1) + (e.prob != null ? '  p=' + fmt(e.prob, 2) : '')));
+      }
+      drawEdges(c);
+    }
+  })(root);
+
+  (function drawNodes(n) {
+    const x = X(n.level), y = Y(n.row);
+    if (n.type === 'decision') {
+      svg.appendChild(svgEl('rect', { x: x - 9, y: y - 9, width: 18, height: 18, fill: '#ff7777', stroke: '#7a1c1c', 'stroke-width': 1.2 }));
+    } else if (n.type === 'chance') {
+      svg.appendChild(svgEl('circle', { cx: x, cy: y, r: 9, fill: '#ffe95c', stroke: '#8a7a00', 'stroke-width': 1.2 }));
+    } else {
+      svg.appendChild(svgEl('polygon', {
+        points: (x - 8) + ',' + (y + 6) + ' ' + (x + 8) + ',' + (y + 6) + ' ' + x + ',' + (y - 7),
+        fill: '#63d471', stroke: '#1d6b2c', 'stroke-width': 1.1
+      }));
+    }
+    if (n.type !== 'terminal') {
+      svg.appendChild(svgEl('text', { x: x, y: y - 13, 'text-anchor': 'middle', 'font-size': 10.5, fill: '#3c444d', 'font-weight': 600 }, n.name));
+      svg.appendChild(svgEl('text', { x: x, y: y + 21, 'text-anchor': 'middle', 'font-size': 9.5, fill: '#5b6570' }, 'EMV=' + fmt(n.emv, 1)));
+    }
+    for (let k = 0; k < n.children.length; k++) drawNodes(n.children[k].node);
+  })(root);
+
+  host.innerHTML = '';
+  host.appendChild(svg);
+}
+
+/* ==================================================================
+   Отрисовка результатов
+   ================================================================== */
+function renderKpis(M, C, gS, gR) {
+  const em = emvOf(M, C);
+  const fair = em.g + C - em.b;
+  const net = em.g - em.b;
+  const ev = evpiBoth(M, C);
+
+  const cards = [
+    { label: 'EMV без ГТМ, млн руб', value: fmt(em.b, 1), cls: '' },
+    { label: 'EMV с ГТМ, млн руб', value: fmt(em.g, 1), cls: '' },
+    { label: 'Оптимальное решение', value: em.g > em.b ? 'Проводить ГТМ' : 'Не проводить', cls: em.g > em.b ? 'good' : 'bad' },
+    { label: 'Справедливая стоимость ГТМ, млн руб', value: fmt(fair, 1), cls: fair > C ? 'good' : 'bad' },
+    { label: 'Чистый эффект при текущей цене ГТМ, млн руб', value: fmt(net, 1), cls: net > 0 ? 'good' : 'bad' },
+    { label: 'EVPI (обе неопределённости), млн руб', value: fmt(ev, 2), cls: '' }
+  ];
+  $('kpiHost').innerHTML = cards.map((c) =>
+    '<div class="kpi ' + c.cls + '"><b>' + c.value + '</b><span>' + c.label + '</span></div>'
+  ).join('');
+}
+
+function renderMatrix(M, C, gS, gR) {
+  let html = '<table><thead><tr><th>S₀ \\ R</th>';
+  for (let j = 0; j < gR.length; j++) html += '<th>' + fmt(gR[j].x / 1000, 1) + ' тыс.т<br><span class="muted">p=' + fmt(gR[j].w, 2) + '</span></th>';
+  html += '<th>EMV по строке</th></tr></thead><tbody>';
+
+  for (let i = 0; i < gS.length; i++) {
+    let eb = 0, eg = 0;
+    html += '<tr><td>S = ' + fmt(gS[i].x, 1) + ' <span class="muted">(p=' + fmt(gS[i].w, 2) + ')</span></td>';
+    for (let j = 0; j < gR.length; j++) {
+      eb += gR[j].w * M.vb[i][j];
+      eg += gR[j].w * (M.vg[i][j] - C);
+      html += '<td>без: ' + fmt(M.vb[i][j], 1) + '<br>с ГТМ: ' + fmt(M.vg[i][j] - C, 1) + '</td>';
+    }
+    html += '<td>' + fmt(eb, 1) + '<br>' + fmt(eg, 1) + '</td></tr>';
+  }
+
+  const em = emvOf(M, C);
+  html += '<tr class="best"><td>EMV по столбцу (без / с ГТМ)</td>';
+  for (let j = 0; j < gR.length; j++) {
+    let b = 0, g = 0;
+    for (let i = 0; i < gS.length; i++) {
+      b += gS[i].w * M.vb[i][j];
+      g += gS[i].w * (M.vg[i][j] - C);
+    }
+    html += '<td>' + fmt(b, 1) + '<br>' + fmt(g, 1) + '</td>';
+  }
+  html += '<td>' + fmt(em.b, 1) + '<br>' + fmt(em.g, 1) + '</td></tr></tbody></table>';
+  $('matrixHost').innerHTML = html;
+}
+
+function renderDiag(M, C, gS, gR) {
+  let html = '<table><thead><tr><th>Сценарий</th><th>PV без ГТМ</th><th>PV с ГТМ</th><th>Выигрыш с учётом цены</th>' +
+    '<th>Срок без, лет</th><th>Срок с ГТМ, лет</th><th>Накопл. без, тыс. т</th></tr></thead><tbody>';
+  for (let i = 0; i < gS.length; i++) {
+    for (let j = 0; j < gR.length; j++) {
+      const a = simulate(gS[i].x, gR[j].x, false);
+      const b = simulate(gS[i].x, gR[j].x, true);
+      html += '<tr><td>S=' + fmt(gS[i].x, 1) + ', R=' + fmt(gR[j].x / 1000, 1) + '</td>' +
+        '<td>' + fmt(a.pv, 1) + '</td><td>' + fmt(b.pv, 1) + '</td>' +
+        '<td>' + fmt(b.pv - a.pv - C, 1) + '</td>' +
+        '<td>' + fmt(a.t / 365, 1) + '</td><td>' + fmt(b.t / 365, 1) + '</td>' +
+        '<td>' + fmt(a.N / 1000, 1) + '</td></tr>';
+    }
+  }
+  html += '</tbody></table>';
+  const d = derived();
+  html += '<p class="note">ВНФ₀ = ' + fmt(d.WOR0, 2) + ', начальная обводнённость = ' + fmt((d.WOR0 / (1 + d.WOR0)) * 100, 1) +
+    ' %. Объёмный дебит нефти = ' + fmt(d.qOilVol, 1) + ' м³/сут. Шаг расчёта ' + P.dt + ' сут, остановка при Qн &lt; ' + fmt(P.qEco, 1) + ' т/сут.</p>';
+  $('diagHost').innerHTML = html;
+}
+
+function renderVoi(M, C, gS, gR) {
+  const rows = [
+    { name: 'Скин: точное определение', which: 'skin', k: Infinity },
+    { name: 'Скин: СКО снижается в 2 раза', which: 'skin', k: 2 },
+    { name: 'Скин: СКО снижается в 10 раз', which: 'skin', k: 10 },
+    { name: 'Запасы: точное определение', which: 'res', k: Infinity },
+    { name: 'Запасы: СКО снижается в 2 раза', which: 'res', k: 2 },
+    { name: 'Запасы: СКО снижается в 10 раз', which: 'res', k: 10 }
+  ];
+
+  let html = '<table><thead><tr><th>Исследование</th><th>Априорное СКО</th><th>Ошибка наблюдения</th>' +
+    '<th>EVI, млн руб</th><th>Максимальная цена исследования</th></tr></thead><tbody>';
+  for (const r of rows) {
+    const d = eviVar(M, C, r.which, r.k);
+    const scale = r.which === 'skin' ? 'S' : 'ln R';
+    html += '<tr' + (d.evi > 0.05 ? ' class="best"' : '') + '><td>' + r.name + '</td>' +
+      '<td>' + fmt(d.sd, 3) + ' (' + scale + ')</td>' +
+      '<td>' + (Number.isFinite(r.k) ? fmt(d.se, 3) + ' (' + scale + ')' : '0 (точно)') + '</td>' +
+      '<td>' + fmt(d.evi, 2) + '</td><td>' + fmt(d.evi, 2) + ' млн руб</td></tr>';
+  }
+  html += '</tbody></table>';
+  html += '<p class="note">EVPI по обеим неопределённостям сразу: <b>' + fmt(evpiBoth(M, C), 2) + ' млн руб</b>. ' +
+    'EVPI по скину: ' + fmt(evpiVar(M, C, 'skin'), 2) + ', по запасам: ' + fmt(evpiVar(M, C, 'res'), 2) + ' млн руб.</p>';
+  $('voiHost').innerHTML = html;
+
+  const em = emvOf(M, C);
+  const gap = Math.abs(em.g - em.b);
+  $('voiNote').innerHTML = 'EVI = 0 означает, что решение не зависит от исхода — информация не может его изменить. ' +
+    'При текущих параметрах ' + (gap < 2
+      ? 'решение «на грани» (разница EMV действий всего ' + fmt(gap, 1) + ' млн руб), поэтому информация может перевернуть выбор.'
+      : 'оптимальное решение ' + (em.g > em.b ? '«проводить ГТМ»' : '«не проводить ГТМ»') +
+        ' устойчиво (разница EMV ' + fmt(gap, 1) + ' млн руб), поэтому ценность информации мала.') +
+    ' Максимум VOI — там, где решение «на грани» (вкладка «Где VOI максимальна»).';
+}
+
+function renderPolicy(M, C, gS, gR) {
+  const d = eviVar(M, C, 'skin', 10);
+  const se = Math.max(d.se, 1e-6);
+  const xs = gS.map((p) => p.x);
+  const ws = gS.map((p) => p.w);
+  const mg = marginals(M, C, 'skin');
+
+  const lo = Math.min.apply(null, xs) - 2.5, hi = Math.max.apply(null, xs) + 2.5;
+  const pts = [];
+  const n = 90;
+  for (let q = 0; q < n; q++) {
+    const y = lo + ((hi - lo) * q) / (n - 1);
+    let z = 0;
+    const post = [];
+    for (let i = 0; i < xs.length; i++) {
+      const u = (y - xs[i]) / se;
+      const p = ws[i] * Math.exp(-0.5 * u * u);
+      post.push(p); z += p;
+    }
+    if (!(z > 0)) { pts.push({ x: y, y: NaN }); continue; }
+    let eg = 0, eb = 0;
+    for (let i = 0; i < xs.length; i++) {
+      const p = post[i] / z;
+      eg += p * mg.evG[i];
+      eb += p * mg.evB[i];
+    }
+    pts.push({ x: y, y: eg - eb });
+  }
+
+  lineChart($('policyHost'), [{ name: 'E[выигрыш ГТМ | y]', color: '#1a73e8', pts: pts }], {
+    xLabel: 'Показание исследования скина y (σ/10)',
+    yLabel: 'млн руб',
+    zeroBase: true,
+    width: 640,
+    height: 280
+  });
+  $('policyHost').insertAdjacentHTML('beforeend',
+    '<p class="note">Выше нуля — после исследования выгодно делать ГТМ, ниже — не делать. ' +
+    'Если кривая не пересекает ноль, решение не зависит от данных и ценность информации равна нулю.</p>');
+}
+
+function renderConvergence() {
+  readParams();
+  // Сходимость именно непрерывного расчёта: строим сетки напрямую из распределений,
+  // независимо от выбранного режима отображения дерева.
+  const cs = contSkin(), cr = contRes();
+  const levels = [2, 3, 4, 5, 7, 10, 15, 21];
+  const rows = [];
+  for (const n of levels) {
+    const M = payoffGrid(probGrid(cs, n), probGrid(cr, n));
+    rows.push({ n: n, evpi: evpiBoth(M, P.Cgtm) });
+  }
+  const Mc = payoffGrid(probGrid(cs, 41), probGrid(cr, 41));
+  const ref = evpiBoth(Mc, P.Cgtm);
+
+  let html = '<table><thead><tr><th>Ступеней на величину</th><th>Число сценариев</th><th>EVPI, млн руб</th>' +
+    '<th>Отклонение от расчёта на 41×41</th></tr></thead><tbody>';
+  for (const r of rows) {
+    const dev = Math.abs(r.evpi - ref);
+    html += '<tr><td>' + r.n + '</td><td>' + (r.n * r.n) + '</td><td>' + fmt(r.evpi, 2) + '</td>' +
+      '<td>' + (dev < 0.005 ? '&lt; 0,01' : fmt(dev, 2)) + '</td></tr>';
+  }
+  html += '</tbody></table>';
+  html += '<p class="note">Опорный расчёт (41 × 41 = 1681 сценарий): EVPI = ' + fmt(ref, 2) + ' млн руб.</p>';
+  $('convHost').innerHTML = html;
+}
+
+/* ==================================================================
+   Графики
+   ================================================================== */
+function niceTicks(lo, hi, n) {
+  if (!(hi > lo)) return [lo];
+  const raw = (hi - lo) / n;
+  const e = Math.pow(10, Math.floor(Math.log10(raw)));
+  const m = raw / e;
+  const step = (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * e;
+  const out = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-12; v += step) out.push(Number(v.toFixed(10)));
+  return out;
+}
+
+function lineChart(host, series, opt) {
+  opt = opt || {};
+  const W = opt.width || 540, H = opt.height || 300;
+  const M = { l: 62, r: 16, t: 16, b: 40 };
+  const iw = W - M.l - M.r, ih = H - M.t - M.b;
+
+  let xlo = Infinity, xhi = -Infinity, ylo = Infinity, yhi = -Infinity;
+  for (const s of series) {
+    for (const p of s.pts) {
+      if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+      xlo = Math.min(xlo, p.x); xhi = Math.max(xhi, p.x);
+      ylo = Math.min(ylo, p.y); yhi = Math.max(yhi, p.y);
+    }
+  }
+  if (!Number.isFinite(xlo)) { host.textContent = 'Нет данных'; return; }
+  if (!(yhi > ylo)) { yhi = ylo + 1; ylo -= 1; }
+  const padY = (yhi - ylo) * 0.09;
+  ylo -= padY; yhi += padY;
+  if (opt.zeroBase) { ylo = Math.min(ylo, 0); yhi = Math.max(yhi, 0); }
+
+  const X = (x) => M.l + ((x - xlo) / (xhi - xlo || 1)) * iw;
+  const Y = (y) => M.t + ih - ((y - ylo) / (yhi - ylo || 1)) * ih;
+
+  const svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, width: W, height: H });
+
+  for (const t of niceTicks(ylo, yhi, 5)) {
+    svg.appendChild(svgEl('line', { x1: M.l, y1: Y(t), x2: M.l + iw, y2: Y(t), stroke: '#eceff1' }));
+    svg.appendChild(svgEl('text', { x: M.l - 8, y: Y(t) + 4, 'text-anchor': 'end', 'font-size': 10.5, fill: '#5b6570' }, fmt(t, 1)));
+  }
+  for (const t of niceTicks(xlo, xhi, 6)) {
+    svg.appendChild(svgEl('text', {
+      x: X(t), y: M.t + ih + 16, 'text-anchor': 'middle', 'font-size': 10.5, fill: '#5b6570'
+    }, fmt(t, Math.abs(t) >= 10 ? 0 : 2)));
+  }
+  svg.appendChild(svgEl('line', { x1: M.l, y1: M.t, x2: M.l, y2: M.t + ih, stroke: '#9aa0a6' }));
+  svg.appendChild(svgEl('line', { x1: M.l, y1: M.t + ih, x2: M.l + iw, y2: M.t + ih, stroke: '#9aa0a6' }));
+  if (ylo < 0 && yhi > 0) {
+    svg.appendChild(svgEl('line', { x1: M.l, y1: Y(0), x2: M.l + iw, y2: Y(0), stroke: '#c3c9d0', 'stroke-dasharray': '4 3' }));
+  }
+
+  for (const s of series) {
+    let d = '', pen = false;
+    for (const p of s.pts) {
+      if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) { pen = false; continue; }
+      d += (pen ? ' L' : ' M') + X(p.x).toFixed(1) + ' ' + Y(p.y).toFixed(1);
+      pen = true;
+    }
+    if (d) svg.appendChild(svgEl('path', { d: d, fill: 'none', stroke: s.color, 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+    for (const p of s.pts) {
+      if (Number.isFinite(p.y)) svg.appendChild(svgEl('circle', { cx: X(p.x), cy: Y(p.y), r: 2, fill: s.color }));
+    }
+  }
+
+  if (opt.xLabel) svg.appendChild(svgEl('text', { x: M.l + iw, y: H - 8, 'text-anchor': 'end', 'font-size': 10.5, fill: '#5b6570' }, opt.xLabel));
+  if (opt.yLabel) svg.appendChild(svgEl('text', { x: M.l, y: 11, 'font-size': 10.5, fill: '#5b6570' }, opt.yLabel));
+
+  host.innerHTML = '';
+  host.appendChild(svg);
+  const lg = document.createElement('div');
+  lg.className = 'legend';
+  for (const s of series) {
+    const sp = document.createElement('span');
+    sp.innerHTML = '<i style="background:' + s.color + '"></i>' + s.name;
+    lg.appendChild(sp);
+  }
+  host.appendChild(lg);
+}
+
+/* ==================================================================
+   Чувствительность (ускоренный расчёт)
+   ================================================================== */
+const FAST_N = 9;
+
+function quickGrids() {
+  return { gS: gridFor(P.skin, FAST_N), gR: gridFor(P.res, FAST_N) };
+}
+
+function drawSensitivity() {
+  readParams();
+  const qg = quickGrids();
+  const M = payoffGrid(qg.gS, qg.gR);
+
+  // 1) от стоимости ГТМ
+  const cTo = Math.max(60, P.Cgtm * 4), cN = 25;
+  const sEvpi = [], sSkin = [], sRes = [];
+  for (let i = 0; i < cN; i++) {
+    const C = (cTo * i) / (cN - 1);
+    sEvpi.push({ x: C, y: evpiBoth(M, C) });
+    sSkin.push({ x: C, y: eviVar(M, C, 'skin', 10).evi });
+    sRes.push({ x: C, y: eviVar(M, C, 'res', 10).evi });
+  }
+  lineChart($('chartCost'), [
+    { name: 'EVPI (обе)', color: '#1a73e8', pts: sEvpi },
+    { name: 'EVI: скин, σ/10', color: '#e8710a', pts: sSkin },
+    { name: 'EVI: запасы, σ/10', color: '#8e24aa', pts: sRes }
+  ], { xLabel: 'Стоимость ГТМ, млн руб', yLabel: 'Ценность информации, млн руб', zeroBase: true });
+
+  // 2) от цены нефти
+  const pN = 15, pFrom = 2, pTo = 30;
+  const pEvpi = [], pSkin = [], pRes = [];
+  const oldPrice = P.price;
+  for (let i = 0; i < pN; i++) {
+    P.price = pFrom + ((pTo - pFrom) * i) / (pN - 1);
+    const Mi = payoffGrid(qg.gS, qg.gR);
+    pEvpi.push({ x: P.price, y: evpiBoth(Mi, P.Cgtm) });
+    pSkin.push({ x: P.price, y: eviVar(Mi, P.Cgtm, 'skin', 10).evi });
+    pRes.push({ x: P.price, y: eviVar(Mi, P.Cgtm, 'res', 10).evi });
+  }
+  P.price = oldPrice;
+  lineChart($('chartPrice'), [
+    { name: 'EVPI (обе)', color: '#1a73e8', pts: pEvpi },
+    { name: 'EVI: скин, σ/10', color: '#e8710a', pts: pSkin },
+    { name: 'EVI: запасы, σ/10', color: '#8e24aa', pts: pRes }
+  ], { xLabel: 'Цена нефти, тыс. руб/т', yLabel: 'Ценность информации, млн руб', zeroBase: true });
+
+  // 3) от ставки дисконтирования
+  const rN = 15, rFrom = 0, rTo = 0.30;
+  const rEvpi = [], rSkin = [], rRes = [];
+  const oldR = P.r;
+  for (let i = 0; i < rN; i++) {
+    P.r = rFrom + ((rTo - rFrom) * i) / (rN - 1);
+    const Mi = payoffGrid(qg.gS, qg.gR);
+    rEvpi.push({ x: P.r, y: evpiBoth(Mi, P.Cgtm) });
+    rSkin.push({ x: P.r, y: eviVar(Mi, P.Cgtm, 'skin', 10).evi });
+    rRes.push({ x: P.r, y: eviVar(Mi, P.Cgtm, 'res', 10).evi });
+  }
+  P.r = oldR;
+  lineChart($('chartR'), [
+    { name: 'EVPI (обе)', color: '#1a73e8', pts: rEvpi },
+    { name: 'EVI: скин, σ/10', color: '#e8710a', pts: rSkin },
+    { name: 'EVI: запасы, σ/10', color: '#8e24aa', pts: rRes }
+  ], { xLabel: 'Ставка дисконтирования, 1/год', yLabel: 'Ценность информации, млн руб', zeroBase: true });
+
+  // 4) от разброса запасов
+  const kFrom = 0.2, kTo = 2.5, kN = 15;
+  const kEvpi = [], kRes = [];
+  const save = { p10: P.res.p10, p50: P.res.p50, p90: P.res.p90 };
+  for (let i = 0; i < kN; i++) {
+    const kk = kFrom + ((kTo - kFrom) * i) / (kN - 1);
+    P.res.p10 = save.p50 + (save.p10 - save.p50) * kk;
+    P.res.p90 = save.p50 + (save.p90 - save.p50) * kk;
+    const gR = gridFor(P.res, FAST_N);
+    const Mi = payoffGrid(qg.gS, gR);
+    kEvpi.push({ x: kk, y: evpiBoth(Mi, P.Cgtm) });
+    kRes.push({ x: kk, y: eviVar(Mi, P.Cgtm, 'res', 10).evi });
+  }
+  P.res.p10 = save.p10; P.res.p90 = save.p90;
+  lineChart($('chartRes'), [
+    { name: 'EVPI (обе)', color: '#1a73e8', pts: kEvpi },
+    { name: 'EVI: запасы, σ/10', color: '#8e24aa', pts: kRes }
+  ], { xLabel: 'Множитель разброса запасов (1 = исходный)', yLabel: 'Ценность информации, млн руб', zeroBase: true });
+
+  renderConclusion(sEvpi, sSkin, sRes, pEvpi, rEvpi);
+}
+
+function renderConclusion(sEvpi, sSkin, sRes, pEvpi, rEvpi) {
+  function best(pts) {
+    let b = { x: NaN, y: -Infinity };
+    for (const p of pts) if (Number.isFinite(p.y) && p.y > b.y) b = p;
+    return b;
+  }
+  const bc = best(sEvpi), bs = best(sSkin), br = best(sRes);
+  const bp = best(pEvpi), bd = best(rEvpi);
+
+  let html = '<table><thead><tr><th>Параметр</th><th>Значение при максимуме VOI</th><th>Максимум EVPI, млн руб</th>' +
+    '<th>Текущее значение</th></tr></thead><tbody>';
+  html += '<tr class="best"><td>Стоимость ГТМ</td><td>' + fmt(bc.x, 1) + ' млн руб</td><td>' + fmt(bc.y, 2) + '</td><td>' + fmt(P.Cgtm, 1) + ' млн руб</td></tr>';
+  html += '<tr><td>Цена нефти</td><td>' + fmt(bp.x, 1) + ' тыс. руб/т</td><td>' + fmt(bp.y, 2) + '</td><td>' + fmt(P.price, 1) + ' тыс. руб/т</td></tr>';
+  html += '<tr><td>Ставка дисконтирования</td><td>' + fmt(bd.x * 100, 1) + ' %/год</td><td>' + fmt(bd.y, 2) + '</td><td>' + fmt(P.r * 100, 1) + ' %/год</td></tr>';
+  html += '<tr><td>Стоимость ГТМ (максимум для исследования скина)</td><td>' + fmt(bs.x, 1) + ' млн руб</td><td>' + fmt(bs.y, 2) + '</td><td>' + fmt(P.Cgtm, 1) + ' млн руб</td></tr>';
+  html += '<tr><td>Стоимость ГТМ (максимум для исследования запасов)</td><td>' + fmt(br.x, 1) + ' млн руб</td><td>' + fmt(br.y, 2) + '</td><td>' + fmt(P.Cgtm, 1) + ' млн руб</td></tr>';
+  html += '</tbody></table>';
+  html += '<p class="note">Ценность информации максимальна в точке безразличия: там, где EMV «делать ГТМ» и «не делать» равны и любой сигнал исследования может перевернуть решение. ' +
+    'Поэтому максимум VOI достигается при стоимости ГТМ, близкой к справедливой стоимости, а не при текущей. ' +
+    'Ставка дисконтирования влияет двояко: она создаёт стоимость ускорения, но при слишком высокой ставке будущая добыча обесценивается и решение становится однозначным. ' +
+    'Если одновременно <code>r = 0</code> и <code>q<sub>эко</sub> = 0</code>, эффект ГТМ исчезает совсем и VOI обращается в нуль.</p>';
+  $('conclHost').innerHTML = html;
+}
+
+/* ==================================================================
+   Карта EVPI
+   ================================================================== */
+function renderHeatmapTable(host, xs, ys, grid) {
+  let mx = -Infinity, mi = 0, mj = 0;
+  for (let j = 0; j < ys.length; j++) {
+    for (let i = 0; i < xs.length; i++) {
+      if (grid[j][i] > mx) { mx = grid[j][i]; mi = i; mj = j; }
+    }
+  }
+  const maxV = Math.max(mx, 1e-9);
+  let html = '<table class="hm"><thead><tr><th>C \\ r</th>';
+  for (let i = 0; i < xs.length; i++) html += '<th>' + fmt(xs[i], 0) + '</th>';
+  html += '</tr></thead><tbody>';
+  for (let j = ys.length - 1; j >= 0; j--) {
+    html += '<tr><th>' + fmt(ys[j] * 100, 0) + '%</th>';
+    for (let i = 0; i < xs.length; i++) {
+      const v = grid[j][i];
+      const t = maxV > 0 ? Math.max(0, v) / maxV : 0;
+      const bg = 'rgba(26,115,232,' + (0.05 + 0.9 * t).toFixed(3) + ')';
+      const col = t > 0.55 ? 'color:#fff;' : '';
+      const cls = (i === mi && j === mj) ? ' class="mx"' : '';
+      html += '<td' + cls + ' style="background:' + bg + col + '">' + fmt(v, 1) + '</td>';
+    }
+    html += '</tr>';
+  }
+  html += '</tbody></table>';
+  html += '<p class="note">Строки — ставка дисконтирования, столбцы — стоимость ГТМ (млн руб). Значения — EVPI, млн руб.</p>';
+  host.innerHTML = html;
+  $('hmBest').textContent = 'Максимум EVPI = ' + fmt(mx, 2) + ' млн руб при стоимости ГТМ ' +
+    fmt(xs[mi], 0) + ' млн руб и ставке ' + fmt(ys[mj] * 100, 0) + ' %/год.';
+}
+
+function buildHeatmap() {
+  readParams();
+  const qg = quickGrids();
+  const nx = 11, ny = 11;
+  const xs = [], ys = [];
+  for (let i = 0; i < nx; i++) xs.push((60 * i) / (nx - 1));
+  for (let j = 0; j < ny; j++) ys.push((0.25 * j) / (ny - 1));
+
+  const grid = [];
+  const oldR = P.r;
+  for (let j = 0; j < ny; j++) {
+    P.r = ys[j];
+    const M = payoffGrid(qg.gS, qg.gR);
+    const row = [];
+    for (let i = 0; i < nx; i++) row.push(evpiBoth(M, xs[i]));
+    grid.push(row);
+  }
+  P.r = oldR;
+  renderHeatmapTable($('hmHost'), xs, ys, grid);
+}
+
+/* ==================================================================
+   Информация о неопределённостях
+   ================================================================== */
+function renderUncInfo() {
+  const cs = contSkin();
+  const cr = contRes();
+  const ms = cs.moments();
+  const mr = cr.moments();
+  $('skinInfo').textContent = P.skin.mode === 'disc'
+    ? 'дискретно: ' + P.skin.pts.map((p) => fmt(p.v, 1)).join(' / ')
+    : 'E[S] = ' + fmt(ms.mean, 2) + ', σ = ' + fmt(ms.std, 2);
+  $('resInfo').textContent = P.res.mode === 'disc'
+    ? 'дискретно: ' + fmt(P.res.p10, 0) + ' / ' + fmt(P.res.p50, 0) + ' / ' + fmt(P.res.p90, 0) + ' тыс. т'
+    : 'E[R] = ' + fmt(mr.mean / 1000, 1) + ' тыс. т, σ = ' + fmt(mr.std / 1000, 1) + ' тыс. т';
+  $('skinFam').disabled = P.skin.mode === 'disc';
+  $('resFam').disabled = P.res.mode === 'disc';
+}
+
+/* ==================================================================
+   Главный пересчёт
+   ================================================================== */
+const MAIN_N = 31;
+let timer = null;
+
+function recompute() {
+  readParams();
+
+  const warns = validate();
+  $('warnHost').innerHTML = warns.length ? warns.map((w) => '<div class="warn">' + w + '</div>').join('') : '';
+
+  renderUncInfo();
+
+  // Сетка интегрирования — для ожиданий и ценности информации
+  const gS = gridFor(P.skin, MAIN_N);
+  const gR = gridFor(P.res, MAIN_N);
+  const M = payoffGrid(gS, gR);
+  const C = P.Cgtm;
+
+  // Ступени дерева — отдельно, чтобы дерево оставалось обозримым
+  const tS = gridFor(P.skin, P.skin.n);
+  const tR = gridFor(P.res, P.res.n);
+  const Mt = payoffGrid(tS, tR);
+
+  renderKpis(M, C, gS, gR);
+  renderTree(solveTree(buildTree(Mt, C, tS, tR)), $('treeHost'));
+  renderMatrix(Mt, C, tS, tR);
+  renderDiag(Mt, C, tS, tR);
+  renderVoi(M, C, gS, gR);
+  renderPolicy(M, C, gS, gR);
+
+  $('treeNote').textContent = 'Дерево построено по дискретной аппроксимации: ' + tS.length + ' ступеней по скину × ' +
+    tR.length + ' по запасам = ' + (tS.length * tR.length) + ' сценариев. Значения ступеней — условные средние ' +
+    'непрерывных распределений. Ожидания и ценность информации ниже считаются по сетке ' +
+    gS.length + ' × ' + gR.length + ' (интегрирование).';
+
+  if ($('tab-voi').classList.contains('on')) renderConvergence();
+  if ($('tab-sens').classList.contains('on')) drawSensitivity();
+}
+
+function scheduleRecompute() {
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(recompute, 160);
+}
+
+/* ==================================================================
+   Интерфейс
+   ================================================================== */
+document.querySelectorAll('nav button').forEach((b) => {
+  b.onclick = () => {
+    document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
+    document.querySelectorAll('main section').forEach((s) => s.classList.toggle('on', s.id === b.dataset.tab));
+    if (b.dataset.tab === 'tab-voi') { readParams(); renderConvergence(); }
+    if (b.dataset.tab === 'tab-sens') drawSensitivity();
+  };
+});
+
+$('btnReset').onclick = () => {
+  const D = DEFAULTS;
+  for (const k of SCALARS) { const el = $('in_' + k); if (el) el.value = D[k]; }
+  $('in_S0').value = D.skin.pts[0].v; $('in_S1').value = D.skin.pts[1].v; $('in_S2').value = D.skin.pts[2].v;
+  $('in_wS0').value = D.skin.pts[0].w; $('in_wS1').value = D.skin.pts[1].w; $('in_wS2').value = D.skin.pts[2].w;
+  $('in_wR0').value = D.res.w[0]; $('in_wR1').value = D.res.w[1]; $('in_wR2').value = D.res.w[2];
+  $('in_p10').value = D.res.p10; $('in_p50').value = D.res.p50; $('in_p90').value = D.res.p90;
+  $('skinMode').value = D.skin.mode; $('skinFam').value = D.skin.fam; $('skinN').value = D.skin.n;
+  $('resMode').value = D.res.mode; $('resFam').value = D.res.fam; $('resN').value = D.res.n;
+  $('hmHost').innerHTML = ''; $('hmBest').textContent = '';
+  recompute();
+};
+
+$('btnHeat').onclick = buildHeatmap;
+
+document.querySelectorAll('main input[type=number]').forEach((el) => el.addEventListener('input', scheduleRecompute));
+document.querySelectorAll('main select').forEach((el) => el.addEventListener('change', recompute));
+
+recompute();
+</script>
+</body>
+</html>
